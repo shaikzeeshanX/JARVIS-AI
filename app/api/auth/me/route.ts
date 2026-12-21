@@ -1,17 +1,30 @@
 import { NextRequest, NextResponse } from "next/server"
-import { sessionFromRequest } from "@/lib/auth"
+import { clearSession, readUser, sessionFromRequest } from "@/lib/auth"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-/** GET /api/auth/me — who is signed in (verifies the cookie server-side). */
+/**
+ * GET /api/auth/me — who is signed in (verifies the cookie server-side).
+ *
+ * Also confirms the account record still exists: a cookie from a deleted /
+ * purged user is treated as signed out, so old sessions cannot linger.
+ */
 export async function GET(req: NextRequest) {
   const session = sessionFromRequest(req)
   if (!session) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 })
   }
+
+  const user = await readUser(session.u)
+  if (!user) {
+    const res = NextResponse.json({ error: "Not authenticated." }, { status: 401 })
+    clearSession(res)
+    return res
+  }
+
   return NextResponse.json({
-    user: { username: session.u, email: session.e },
+    user: { username: user.username, email: user.email },
     exp: session.exp,
   })
 }

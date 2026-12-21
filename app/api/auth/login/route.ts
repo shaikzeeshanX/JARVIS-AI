@@ -23,7 +23,8 @@ export async function POST(req: NextRequest) {
   }
 
   const identity = String(body?.identity ?? "").trim()
-  const password = String(body?.password ?? "").trim()
+  // Exact password: no trimming, any characters/symbols are significant.
+  const password = String(body?.password ?? "")
   if (!identity || !password) {
     return NextResponse.json({ error: "Enter your credentials." }, { status: 400 })
   }

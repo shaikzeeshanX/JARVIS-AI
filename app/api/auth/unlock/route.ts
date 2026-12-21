@@ -17,38 +17,45 @@ export const dynamic = "force-dynamic"
 /**
  * POST /api/auth/unlock — the Linux-terminal password gate.
  *
- * The user already has a session (we know WHO they are); this verifies
- * their password AGAIN on every fresh open of JARVIS, exactly like a
- * locked workstation. Wrong password → 401 and JARVIS stays shut.
+ * Works in two situations:
+ *   1. A valid session cookie exists → we know WHO is locked and verify the
+ *      password AGAIN on every fresh open (like a locked workstation).
+ *   2. No session cookie (expired / cleared), but this device still has the
+ *      account hint → the client sends `username` + password, so the user
+ *      still only has to type the exact password they chose at creation.
  *
- * Repeated failures are counted server-side: after MAX_UNLOCK_FAILS wrong
- * passwords the account is refused for UNLOCK_LOCKOUT_MS, even if the next
- * password happens to be right. A reload no longer resets the count.
+ * The password is compared exactly (no trimming — symbols/spaces/case all
+ * matter). Repeated failures are counted server-side: after MAX_UNLOCK_FAILS
+ * wrong passwords the account is refused for UNLOCK_LOCKOUT_MS, even if the
+ * next password happens to be right. A reload does not reset the counter.
  */
 export async function POST(req: NextRequest) {
   const session = sessionFromRequest(req)
-  if (!session) {
-    return NextResponse.json(
-      { error: "No session. Sign in from the account gate." },
-      { status: 401 }
-    )
-  }
 
-  let body: unknown
+  let body: any
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 })
   }
 
-  const password = String((body as { password?: unknown })?.password ?? "").trim()
+  const password = String(body?.password ?? "")
+  const requestedUser = String(body?.username ?? "").trim()
+  const username = session?.u || requestedUser
+
+  if (!username) {
+    return NextResponse.json(
+      { error: "No account selected. Create an account or sign in from the account gate." },
+      { status: 401 }
+    )
+  }
   if (!password) {
     return NextResponse.json({ error: "Enter your password." }, { status: 400 })
   }
 
   try {
     // Refuse while a lockout window is still running.
-    const throttle = await readThrottle(session.u)
+    const throttle = await readThrottle(username)
     const now = Date.now()
     if (throttle.until > now) {
       const seconds = Math.ceil((throttle.until - now) / 1000)
@@ -61,9 +68,19 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const user = await readUser(session.u)
+    const user = await readUser(username)
     if (!user || !verifyPassword(password, user.pass)) {
-      const next = await recordUnlockFailure(session.u, throttle)
+      // Only count attempts against accounts that actually exist.
+      if (!user) {
+        return NextResponse.json(
+          {
+            error: "Access denied. Incorrect password.",
+            code: "no_account",
+          },
+          { status: 401 }
+        )
+      }
+      const next = await recordUnlockFailure(user.username, throttle)
       if (next.until > now) {
         const seconds = Math.ceil((next.until - now) / 1000)
         return NextResponse.json(
@@ -84,7 +101,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Correct → clear the failure count and mint a fresh 7-day session.
-    await clearUnlockFailures(session.u)
+    await clearUnlockFailures(user.username)
     const token = signSession(user.username, user.email)
     const res = NextResponse.json({
       user: { username: user.username, email: user.email },

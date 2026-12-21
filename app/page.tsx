@@ -16,6 +16,14 @@ import {
   uid,
 } from "@/lib/store"
 import { allDocs, putDoc } from "@/lib/db"
+import {
+  clearAccountHint,
+  clearLocalUserData,
+  loadAccountHint,
+  runCleanSlateOnce,
+  saveAccountHint,
+  type AccountHint,
+} from "@/lib/account"
 import { retrieve } from "@/lib/chunk"
 import {
   detectCommand,
@@ -71,28 +79,68 @@ export default function Home() {
   const speaking = useSpeakingState()
   const loadedRef = React.useRef(false)
 
+  // ── One-time clean slate: wipe old device data so JARVIS starts fresh ──
+  React.useEffect(() => {
+    runCleanSlateOnce()
+  }, [])
+
   // ── Session check — the server owns authentication ─────────
   // A valid cookie does NOT skip the terminal: on every fresh open the
-  // user must re-enter their password (Linux-style lock screen).
+  // user must re-enter their password (Linux-style lock screen). If the
+  // cookie expired but this device remembers the account name, the lock
+  // screen still asks only for the exact password.
   React.useEffect(() => {
     let alive = true
+
+    const useRememberedAccount = () => {
+      const hint = loadAccountHint()
+      if (hint) {
+        setSessionUser(hint.username)
+        setAuth("lock")
+      } else {
+        setAuth("gate")
+      }
+    }
+
     fetch("/api/auth/me", { cache: "no-store" })
       .then(async (r) => {
         if (!alive) return
         if (r.ok) {
           const data = await r.json().catch(() => ({}))
-          setSessionUser(data?.user?.username ?? null)
-          setAuth("lock")
+          const name = data?.user?.username ?? null
+          if (name) {
+            saveAccountHint({ username: name, email: data?.user?.email })
+            setSessionUser(name)
+            setAuth("lock")
+          } else {
+            useRememberedAccount()
+          }
         } else {
-          setAuth("gate")
+          useRememberedAccount()
         }
       })
       .catch(() => {
-        if (alive) setAuth("gate")
+        if (alive) useRememberedAccount()
       })
     return () => {
       alive = false
     }
+  }, [])
+
+  /** Sign out + wipe this device's local user data, back to the fresh gate. */
+  const signOut = React.useCallback(() => {
+    stopSpeaking()
+    clearAccountHint()
+    void fetch("/api/auth/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => {
+        clearLocalUserData()
+        const fresh = newConversation()
+        setConversations([fresh])
+        setActiveId(fresh.id)
+        setSessionUser(null)
+        setAuth("gate")
+      })
   }, [])
 
   // Abort machinery
@@ -288,17 +336,13 @@ export default function Home() {
 
         case "logout": {
           runLocal(intent.say ?? "Signing out.", { intent, forceSpeech: true })
-          void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-            stopSpeaking()
-            setSessionUser(null)
-            setAuth("gate")
-          })
+          window.setTimeout(signOut, 500)
           return true
         }
       }
       return false
     },
-    []
+    [signOut]
   )
 
   // Helpers used inside runCommand (stable refs)
@@ -666,10 +710,15 @@ export default function Home() {
       <LoginTerminal
         mode={auth}
         username={sessionUser ?? undefined}
-        onAuth={() => {
+        onAuth={(user?: AccountHint) => {
+          if (user) {
+            saveAccountHint(user)
+            setSessionUser(user.username)
+          }
           memLoadedRef.current = false
           setAuth("in")
         }}
+        onSwitchAccount={signOut}
       />
     )
   }
@@ -731,13 +780,7 @@ export default function Home() {
           </button>
 
           <button
-            onClick={() => {
-              void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                stopSpeaking()
-                setSessionUser(null)
-                setAuth("gate")
-              })
-            }}
+            onClick={signOut}
             title="Sign out (or say “log out”)"
             className="flex items-center gap-1.5 rounded-full border border-edge px-3 py-1.5 text-xs text-slate-500 transition hover:border-red-500/40 hover:text-red-400"
           >

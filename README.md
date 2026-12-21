@@ -87,16 +87,19 @@ and are never sent to the browser.
 
 ## Phase 5 — Secure account system (current) ✅
 
-Every launch of JARVIS opens on a **Linux-style lock terminal** — your
-account password is required on *every fresh open*, verified **by the server**.
+Every launch of JARVIS opens on a **full Linux-style terminal** with a
+fastfetch-style star-reactor logo for JARVIS. The terminal is driven by
+commands, just like a shell.
 
-| Screen | When | What it asks |
+| Screen | When | What it does |
 | --- | --- | --- |
-| **Account gate** | No session (first time / signed out) | Gmail + Password + **Confirm password** → creates the account (or Gmail + Password to sign in) |
-| **Lock terminal** | Session exists — every fresh open | `Welcome back to JARVIS` → `you@jarvis:~$ Enter your Jarvis password:` (masked) |
+| **Account gate** | No session (first time / signed out / after wipe) | Run `create acc <username> password <password> gmail <you@gmail.com>` to create an account, or `login <username\|gmail> password <password>` to sign in. `help` lists every command. |
+| **Lock terminal** | Account known on this device — every fresh open | `Welcome back to JARVIS` → `you@jarvis:~$ Enter your Jarvis password:` (masked). Only the **exact password** is needed. |
 
 **Correct password** → `Authentication successful.` / `Initializing JARVIS...` → dashboard.
-**Wrong password** → `Access denied. Incorrect password.` → retry (never reveals the real one; type `forgot` for the recovery note).
+**Wrong password** → `Access denied. Incorrect password.` → retry (never reveals the real one).
+Passwords can contain letters, numbers, spaces and any symbols — matched exactly
+(case-sensitive) and never trimmed.
 
 ### Security model
 
@@ -105,7 +108,19 @@ account password is required on *every fresh open*, verified **by the server**.
 - Passwords are **never** stored in localStorage, sessionStorage, or env vars
 - `/api/auth/unlock` re-verifies the password against the stored hash on every open
 - All chat/memory endpoints return **401** without a valid session
-- Sign out: say **“log out”** or press **⏻ Sign out** in the top bar
+- Sign out: say **“log out”** or press **⏻ Sign out** in the top bar (also wipes local device data)
+
+### Fresh reset / wipe all users
+
+To remove every account, conversation memory and throttle record from the
+private Blob store:
+
+```bash
+npm run purge-users
+```
+
+This release also runs a one-time browser clean slate that clears old local
+history, knowledge base and account hints so everyone can register fresh.
 
 ### Per-user conversation memory (server-side)
 

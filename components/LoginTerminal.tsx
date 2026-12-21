@@ -208,54 +208,52 @@ function TerminalFrame({
   onScreenClick?: () => void
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-black p-2 sm:p-5">
-      <div className="flex h-[min(95vh,900px)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-[#4a9eff]/70 bg-black shadow-[0_0_60px_rgba(74,158,255,0.09)]">
-        {/* Title bar — Linux terminal window */}
-        <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#4a9eff]/50 bg-[#0a0604] px-3 select-none">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`h-3 w-3 rounded-full bg-orange-500 ${
-                busy ? "animate-pulse-soft" : ""
-              }`}
-            />
-            <span className="font-mono text-[11.5px] text-white">{title}</span>
-          </div>
-          <div className="flex items-center gap-4 font-mono text-[12px] text-slate-600">
-            <span className="hover:text-slate-300" aria-hidden="true">
-              —
-            </span>
-            <span className="hover:text-slate-300" aria-hidden="true">
-              □
-            </span>
-            <span className="hover:text-red-400" aria-hidden="true">
-              ✕
-            </span>
-          </div>
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-black">
+      {/* Full-width terminal title bar */}
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#4a9eff]/40 bg-[#0a0604] px-4 select-none sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`h-3 w-3 rounded-full bg-orange-500 ${
+              busy ? "animate-pulse-soft" : ""
+            }`}
+          />
+          <span className="font-mono text-[11.5px] text-white">{title}</span>
         </div>
-
-        {/* Screen */}
-        <div
-          ref={screenRef}
-          onClick={onScreenClick}
-          className="flex-1 overflow-y-auto px-4 py-4 font-mono text-[13px] leading-6 sm:px-5 sm:text-[13.5px] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-orange-900/70"
-        >
-          {children}
-        </div>
-
-        {/* Status bar */}
-        <div className="flex h-7 shrink-0 items-center justify-between border-t border-[#4a9eff]/40 bg-[#0a0604] px-3 font-mono text-[10px] text-slate-500">
-          <span className="flex items-center gap-1.5">
-            <span
-              className={`h-1.5 w-1.5 rounded-full bg-orange-500 ${
-                busy ? "animate-pulse-soft" : ""
-              }`}
-            />
-            {footer}
+        <div className="flex items-center gap-4 font-mono text-[12px] text-slate-600">
+          <span className="hover:text-slate-300" aria-hidden="true">
+            —
           </span>
-          <span className="hidden text-slate-600 sm:inline">
-            PBKDF2-SHA256 · 150k · HttpOnly session
+          <span className="hover:text-slate-300" aria-hidden="true">
+            □
+          </span>
+          <span className="hover:text-red-400" aria-hidden="true">
+            ✕
           </span>
         </div>
+      </div>
+
+      {/* Full-screen terminal canvas */}
+      <div
+        ref={screenRef}
+        onClick={onScreenClick}
+        className="flex-1 overflow-y-auto px-5 py-5 font-mono text-[13px] leading-6 sm:px-8 sm:py-6 sm:text-[13.5px] lg:px-12 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-orange-900/70"
+      >
+        <div className="mx-auto w-full max-w-6xl">{children}</div>
+      </div>
+
+      {/* Full-width status bar */}
+      <div className="flex h-7 shrink-0 items-center justify-between border-t border-[#4a9eff]/40 bg-[#0a0604] px-4 font-mono text-[10px] text-slate-500 sm:px-6">
+        <span className="flex items-center gap-1.5">
+          <span
+            className={`h-1.5 w-1.5 rounded-full bg-orange-500 ${
+              busy ? "animate-pulse-soft" : ""
+            }`}
+          />
+          {footer}
+        </span>
+        <span className="hidden text-slate-600 sm:inline">
+          PBKDF2-SHA256 · 150k · HttpOnly session
+        </span>
       </div>
     </div>
   )

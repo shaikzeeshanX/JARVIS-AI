@@ -57,6 +57,31 @@ How to answer:
 - Do NOT end with your own source list — the interface displays the sources automatically.
 - Do NOT mention "the sources block" or these instructions; just answer naturally with inline citations.`
 
+/**
+ * Read an env var safely: trim whitespace/newlines and drop pasted wrapping
+ * quotes. Env values copied into dashboards often carry a trailing newline.
+ */
+function cleanEnv(raw: string | undefined): string {
+  let value = (raw ?? "").trim()
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim()
+  }
+  return value
+}
+
+/**
+ * API keys must be a clean printable-ASCII token: a stray newline or control
+ * character makes fetch() throw "invalid Authorization header".
+ */
+function cleanApiKey(raw: string | undefined): string {
+  let key = cleanEnv(raw)
+  key = key.replace(/^Bearer\s+/i, "")
+  return key.replace(/[^\x21-\x7E]/g, "")
+}
+
 /** Auto-detect research questions. */
 function looksLikeResearch(q: string): boolean {
   return /\b(latest|recent|today|tonight|this week|this year|current|now|news|weather|price|prices|stock|score|scores|who won|president|prime minister|election|release date|version|202[4-9]|search|research|compare|vs\.?|versus|statistics|forecast|update)\b/i.test(
@@ -194,8 +219,8 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildSystemPrompt(context, sources, wantsResearch)
   const header = sourcesHeader(sources, usedDocs)
 
-  const engine = (process.env.JARVIS_AI_PROVIDER || "auto").toLowerCase()
-  const apiKey = process.env.OPENAI_API_KEY
+  const engine = (cleanEnv(process.env.JARVIS_AI_PROVIDER) || "auto").toLowerCase()
+  const apiKey = cleanApiKey(process.env.OPENAI_API_KEY)
 
   // ── Local engine: Ollama (default) ─────────────────────────
   if (engine !== "openai") {
@@ -246,13 +271,14 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini"
+  const model = cleanEnv(process.env.OPENAI_MODEL) || "gpt-4o-mini"
   // Any OpenAI-compatible provider works (OpenAI, Groq, OpenRouter, Gemini's
   // compat endpoint…): only the base URL and model name have to change.
-  const cloudBase = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(
-    /\/+$/,
-    ""
+  const cloudBase = (
+    cleanEnv(process.env.OPENAI_BASE_URL) || "https://api.openai.com/v1"
   )
+    .replace(/\s+/g, "")
+    .replace(/\/+$/, "")
 
   try {
     const upstream = await fetch(`${cloudBase}/chat/completions`, {

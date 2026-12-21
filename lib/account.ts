@@ -16,7 +16,7 @@ export interface AccountHint {
 
 const ACCOUNT_KEY = "jarvis.account.v1"
 const CONVERSATIONS_KEY = "jarvis.conversations.v1"
-const CLEAN_SLATE_KEY = "jarvis.cleanSlate.v2"
+const CLEAN_SLATE_KEY = "jarvis.cleanSlate.v3"
 const KNOWLEDGE_DB = "jarvis-kb"
 
 export function loadAccountHint(): AccountHint | null {

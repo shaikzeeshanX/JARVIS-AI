@@ -9,6 +9,8 @@ import dynamic from "next/dynamic"
  *
  * `fill` makes it take over its parent completely (welcome screen).
  * While JARVIS is responding (`busy`), the core breathes — a slow zoom pulse.
+ * The pulse scales an inner layer inside a clipped frame, so the cube can
+ * never spill out of its column while talking.
  */
 
 const SquishCube = dynamic(() => import("./SquishCube"), { ssr: false })
@@ -18,7 +20,7 @@ export default function JarvisOrb({
   busy = false,
   speaking = false,
   fill = false,
-  zoom = 150,
+  zoom = 115,
 }: {
   size?: number
   busy?: boolean
@@ -28,21 +30,22 @@ export default function JarvisOrb({
   /** How much of the box the cube fills. >100 crops in for a close-up. */
   zoom?: number
 }) {
+  const pulse = speaking ? "animate-speak" : busy ? "animate-breathe" : ""
   return (
     <div
-      className={`relative overflow-hidden transition-transform duration-300 ${
-        speaking ? "animate-speak" : busy ? "animate-breathe" : ""
-      } ${fill ? "h-full w-full" : "shrink-0"}`}
+      className={`relative overflow-hidden ${fill ? "h-full w-full" : "shrink-0"}`}
       style={fill ? undefined : { width: size, height: size }}
     >
-      <SquishCube
-        color={busy ? "#38bdf8" : "#0fa3ff"}
-        speed={busy ? 14 : 7}
-        shine={9}
-        round={7}
-        sizePercent={zoom}
-        style={fill ? undefined : { minWidth: size, minHeight: size }}
-      />
+      <div className={`h-full w-full origin-center will-change-transform ${pulse}`}>
+        <SquishCube
+          color={busy ? "#38bdf8" : "#0fa3ff"}
+          speed={busy ? 14 : 7}
+          shine={9}
+          round={7}
+          sizePercent={zoom}
+          style={{ minWidth: fill ? 0 : size, minHeight: fill ? 0 : size }}
+        />
+      </div>
     </div>
   )
 }

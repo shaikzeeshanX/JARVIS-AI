@@ -143,6 +143,7 @@ app/page.tsx              Voice OS: command routing, streaming speech, picker fl
 app/api/auth/*            register · login · logout · me · unlock (server-verified)
 app/api/memory/route.ts   Per-user conversation memory (Blob, private)
 app/api/chat/route.ts     The brain: knowledge + research → Ollama/OpenAI stream
+app/api/transcribe/route.ts Voice clip → text (Gemini audio or OpenAI-compatible Whisper)
 lib/ai.ts                 Local engine connection: Ollama status, model, NDJSON → text
 app/api/parse/route.ts    File → text extraction (PDF via unpdf, DOCX via mammoth)
 components/               Sidebar · ChatView · MessageInput · KnowledgePanel · CommandCard
@@ -150,7 +151,8 @@ lib/commands.ts           Voice commands — stop, quit, files, history, library
 lib/chunk.ts              Chunking + keyword retrieval (browser-side, privacy-first)
 lib/db.ts                 Knowledge base storage — IndexedDB, device-local only
 lib/search.ts             Live web search: Tavily (optional) → Google News → Wikipedia
-lib/speech.ts             TTS with sentence-streaming + speech-to-text (Web Speech API)
+lib/speech.ts             TTS with sentence-streaming (Web Speech synthesis)
+lib/recorder.ts           Mic recording → 16 kHz mono WAV for transcription
 lib/store.ts              Conversation persistence (localStorage → Supabase later)
 ```
 
@@ -184,6 +186,7 @@ Without a key, JARVIS automatically uses the free providers — citations work i
 
 ## Voice notes
 
-- Uses the free built-in **Web Speech API** — no API cost.
-- Chrome / Edge / Safari supported; Firefox has no speech recognition (mic hides automatically).
-- Toggle with **🔊 Voice ON** in the top bar, or stop any speech by clicking it mid-sentence.
+- Voice **output** uses the free built-in Web Speech synthesis API — no API cost.
+- Voice **input** records with `MediaRecorder` (Chrome / Edge / Firefox / Safari) and transcribes through `/api/transcribe` using the configured AI provider (Gemini audio or OpenAI-compatible Whisper).
+- Allow microphone permission when the browser asks; tap 🎤 to start and ⏹ to finish and send.
+- Toggle speech output with **🔊 Voice ON** in the top bar, or stop any speech by clicking it mid-sentence.

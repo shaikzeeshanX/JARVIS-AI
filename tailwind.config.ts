@@ -35,16 +35,16 @@ const config: Config = {
           "0%, 100%": { opacity: "0.6" },
           "50%": { opacity: "1" },
         },
-        // JARVIS zooms in and out while answering — a quick, living pulse.
+        // JARVIS zooms in and out while answering — a gentle, contained pulse.
         breathe: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.09)" },
+          "50%": { transform: "scale(1.04)" },
         },
-        // While the voice is speaking: a deeper, slightly quicker zoom so the
-        // cube visibly "talks" with JARVIS.
+        // While the voice is speaking: a slightly stronger pulse so the cube
+        // visibly "talks" with JARVIS without overflowing its frame.
         speak: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.14)" },
+          "50%": { transform: "scale(1.06)" },
         },
       },
       animation: {

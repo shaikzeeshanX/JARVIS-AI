@@ -114,7 +114,7 @@ export default function ChatView({
   if (messages.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="aspect-square w-[min(78vh,620px)] max-w-full">
+        <div className="aspect-square w-[min(52vh,440px)] max-w-full">
           <JarvisOrb fill busy={busy} speaking={speaking} />
         </div>
       </div>
@@ -149,10 +149,10 @@ export default function ChatView({
             {bubbles}
           </div>
         </div>
-        <aside className="hidden w-[44%] max-w-[620px] shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 lg:flex">
+        <aside className="hidden w-[40%] max-w-[560px] shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 px-6 py-8 lg:flex">
           {/* Same wrapper as the empty screen, so the cube is framed identically
-           *  and never spills past the column. */}
-          <div className="aspect-square w-[min(78vh,620px)] max-w-full">
+           *  and never spills past the column while zooming. */}
+          <div className="aspect-square w-[min(46vh,400px)] max-w-full">
             <JarvisOrb fill busy={busy} speaking={speaking} />
           </div>
         </aside>

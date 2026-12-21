@@ -219,17 +219,6 @@ function TerminalFrame({
           />
           <span className="font-mono text-[11.5px] text-white">{title}</span>
         </div>
-        <div className="flex items-center gap-4 font-mono text-[12px] text-slate-600">
-          <span className="hover:text-slate-300" aria-hidden="true">
-            —
-          </span>
-          <span className="hover:text-slate-300" aria-hidden="true">
-            □
-          </span>
-          <span className="hover:text-red-400" aria-hidden="true">
-            ✕
-          </span>
-        </div>
       </div>
 
       {/* Full-screen terminal canvas */}

@@ -7,6 +7,7 @@ import MessageInput from "@/components/MessageInput"
 import JarvisOrb from "@/components/JarvisOrb"
 import KnowledgePanel from "@/components/KnowledgePanel"
 import SettingsPanel from "@/components/SettingsPanel"
+import AboutPanel from "@/components/AboutPanel"
 import LoginTerminal from "@/components/LoginTerminal"
 import type { Conversation, DocExcerpt, Message, Source } from "@/lib/types"
 import {
@@ -54,7 +55,6 @@ import {
   UPLOAD_TYPES_LABEL,
 } from "@/lib/uploadLimits"
 import {
-  THEMES,
   applyTheme,
   loadTheme,
   saveTheme,
@@ -93,6 +93,8 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = React.useState(false)
   const [kbOpen, setKbOpen] = React.useState(false)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [aboutOpen, setAboutOpen] = React.useState(false)
+  const [signOutOpen, setSignOutOpen] = React.useState(false)
   const [settings, setSettings] = React.useState<JarvisSettings>(DEFAULT_SETTINGS)
   const [settingsLoaded, setSettingsLoaded] = React.useState(false)
   const [theme, setTheme] = React.useState<ThemeId>("dark")
@@ -164,6 +166,8 @@ export default function Home() {
     filesPromptRef.current = 0
     setKbOpen(false)
     setSettingsOpen(false)
+    setAboutOpen(false)
+    setSignOutOpen(false)
     setUploadError("")
     void fetch("/api/auth/logout", { method: "POST" })
       .catch(() => {})
@@ -233,6 +237,16 @@ export default function Home() {
     saveTheme(theme)
     applyTheme(theme)
   }, [theme, themeLoaded])
+
+  // Close the sign-out confirmation with Escape.
+  React.useEffect(() => {
+    if (!signOutOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSignOutOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [signOutOpen])
 
   // ── Restore history on first paint ─────────────────────────
   React.useEffect(() => {
@@ -877,7 +891,8 @@ export default function Home() {
         onDelete={deleteChat}
         onTogglePin={togglePinChat}
         onOpenSettings={() => setSettingsOpen(true)}
-        onSignOut={signOut}
+        onOpenAbout={() => setAboutOpen(true)}
+        onSignOut={() => setSignOutOpen(true)}
         collapsed={!sidebarOpen}
         theme={theme}
         onThemeChange={setTheme}
@@ -928,45 +943,29 @@ export default function Home() {
             {voiceOn ? "🔊" : "🔇"}
           </button>
 
-          <div className="hidden items-center gap-1.5 rounded-full border border-edge bg-panel/40 px-3 py-1.5 md:flex">
-            <span className="text-xs" aria-hidden="true">🎨</span>
-            <select
-              value={theme}
-              onChange={(e) => setTheme(e.target.value as ThemeId)}
-              aria-label="Change theme"
-              title="Change theme"
-              className="cursor-pointer bg-transparent text-xs text-ink-400 outline-none [&>option]:bg-panel [&>option]:text-ink-200"
-            >
-              {THEMES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.animated ? " ✦" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
         </header>
 
-        {/* ── Chat ────────────────────────────────────────── */}
+        {/* ── Chat + voice interface (50 / 50 split) ──────── */}
         <ChatView
           messages={active?.messages ?? []}
           busy={busy}
           speaking={speaking}
           split={split}
-        />
-
-        <MessageInput
-          onSend={send}
-          onVoiceSend={sendVoiceLine}
-          onPickFiles={openFilePicker}
-          onPickFolder={openFolderPicker}
-          onOpenLibrary={() => setKbOpen(true)}
-          busy={busy}
-          voiceOn={voiceOn}
-          uploading={uploading}
-          uploadError={uploadError}
-          onDismissUploadError={() => setUploadError("")}
-          language={settings.language}
+          composer={
+            <MessageInput
+              onSend={send}
+              onVoiceSend={sendVoiceLine}
+              onPickFiles={openFilePicker}
+              onPickFolder={openFolderPicker}
+              onOpenLibrary={() => setKbOpen(true)}
+              busy={busy}
+              voiceOn={voiceOn}
+              uploading={uploading}
+              uploadError={uploadError}
+              onDismissUploadError={() => setUploadError("")}
+              language={settings.language}
+            />
+          }
         />
 
         {/* File picker — opened from the ＋ menu or "choose files" */}
@@ -1018,6 +1017,59 @@ export default function Home() {
         settings={settings}
         onChange={setSettings}
       />
+
+      <AboutPanel open={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      {/* Sign-out confirmation — never sign out on a single click */}
+      {signOutOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            onClick={() => setSignOutOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm sign out"
+            className="relative w-full max-w-sm rounded-2xl border border-edge bg-panel p-5 shadow-2xl animate-fade-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-base">
+                🔒
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-ink-100">
+                  Sign out of JARVIS?
+                </h2>
+                <p className="mt-1.5 text-xs leading-5 text-ink-500">
+                  You will need to enter your exact password again to unlock this
+                  device. Your theme and device settings stay saved, while local
+                  chat data is cleared after signing out.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSignOutOpen(false)}
+                className="rounded-xl border border-edge px-4 py-2 text-xs text-ink-300 transition hover:bg-edge/40 hover:text-ink-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignOutOpen(false)
+                  signOut()
+                }}
+                className="rounded-xl bg-red-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-400"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

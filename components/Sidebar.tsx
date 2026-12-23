@@ -38,6 +38,7 @@ export default function Sidebar({
   onDelete,
   onTogglePin,
   onOpenSettings,
+  onOpenAbout,
   onSignOut,
   collapsed,
   theme,
@@ -50,12 +51,39 @@ export default function Sidebar({
   onDelete: (id: string) => void
   onTogglePin: (id: string) => void
   onOpenSettings: () => void
+  onOpenAbout: () => void
   onSignOut: () => void
   collapsed: boolean
   theme: ThemeId
   onThemeChange: (theme: ThemeId) => void
 }) {
   const [query, setQuery] = React.useState("")
+  const [themeOpen, setThemeOpen] = React.useState(false)
+  const themeRef = React.useRef<HTMLDivElement | null>(null)
+
+  const activeTheme = THEMES.find((t) => t.id === theme) ?? THEMES[0]
+
+  React.useEffect(() => {
+    if (collapsed) setThemeOpen(false)
+  }, [collapsed])
+
+  React.useEffect(() => {
+    if (!themeOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
+        setThemeOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setThemeOpen(false)
+    }
+    document.addEventListener("mousedown", onPointerDown)
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown)
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [themeOpen])
 
   const sorted = React.useMemo(
     () =>
@@ -96,89 +124,8 @@ export default function Sidebar({
         </button>
       </div>
 
-      {/* Navigation */}
-      <nav className="space-y-1 border-y border-edge p-2">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
-        >
-          <span className="w-4 text-center text-[15px]">⚙</span>
-          Settings
-        </button>
-
-        {/* Theme switcher */}
-        <div className="pt-1">
-          <div className="flex items-center justify-between px-3 pb-1.5 pt-1">
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-ink-500">
-              Theme
-            </span>
-            {THEMES.find((t) => t.id === theme)?.animated && (
-              <span className="text-[9px] font-medium text-arc-bright">
-                ✦ animated
-              </span>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {THEMES.map((t) => {
-              const active = theme === t.id
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onThemeChange(t.id)}
-                  title={t.description}
-                  aria-pressed={active}
-                  className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition ${
-                    active
-                      ? "border-arc/50 bg-arc/10 text-arc-bright shadow-glow"
-                      : "border-edge/70 bg-void/30 text-ink-400 hover:border-arc/30 hover:bg-edge/30 hover:text-ink-100"
-                  }`}
-                >
-                  <span className="flex shrink-0 items-center gap-0.5">
-                    {t.colors.map((color, i) => (
-                      <span
-                        key={i}
-                        className="h-2.5 w-2.5 rounded-full border border-black/20"
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                  {t.animated && (
-                    <span className="text-[9px] text-arc-bright" aria-hidden="true">
-                      ✦
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-red-500/10 hover:text-red-300"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3v8" />
-            <path d="M17.5 6.5a7 7 0 1 1-11 0" />
-          </svg>
-          Sign out
-        </button>
-      </nav>
-
       {/* History search */}
-      <div className="px-3 pt-3">
+      <div className="px-3 pb-1 pt-1">
         <div className="flex items-center gap-2 rounded-lg border border-edge bg-void/50 px-2.5 py-2">
           <svg
             viewBox="0 0 24 24"
@@ -272,10 +219,139 @@ export default function Sidebar({
         ))}
       </nav>
 
-      <div className="border-t border-edge p-4 text-[11px] leading-5 text-ink-600">
-        <span className="mr-1">🔒</span>
-        Chats and uploaded documents stay private in this browser. Pin important
-        chats to keep them on top.
+      {/* Bottom navigation: About, Theme button (collapsed), Sign out, Settings */}
+      <div className="border-t border-edge p-2">
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={onOpenAbout}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+          >
+            <span className="w-4 text-center text-[14px]">ⓘ</span>
+            About JARVIS
+          </button>
+
+          {/* Theme button — options appear only after clicking */}
+          <div ref={themeRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setThemeOpen((o) => !o)}
+              aria-expanded={themeOpen}
+              aria-haspopup="listbox"
+              aria-controls="sidebar-theme-menu"
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition ${
+                themeOpen
+                  ? "bg-edge/40 text-ink-100"
+                  : "text-ink-400 hover:bg-edge/40 hover:text-ink-100"
+              }`}
+            >
+              <span className="w-4 text-center text-[14px]">🎨</span>
+              <span className="flex-1 text-left">Theme</span>
+              <span className="font-mono text-[10px] text-ink-600">
+                {activeTheme.name}
+              </span>
+              <span
+                className={`text-[10px] text-ink-500 transition-transform ${
+                  themeOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              >
+                ▾
+              </span>
+            </button>
+
+            {themeOpen && (
+              <div
+                id="sidebar-theme-menu"
+                role="listbox"
+                aria-label="Choose theme"
+                className="absolute bottom-full left-0 right-0 z-40 mb-2 overflow-hidden rounded-xl border border-edge bg-panel p-1 shadow-2xl animate-fade-up"
+              >
+                <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink-500">
+                  Choose theme
+                </div>
+                {THEMES.map((t) => {
+                  const active = theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      title={t.description}
+                      onClick={() => {
+                        onThemeChange(t.id)
+                        setThemeOpen(false)
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                        active
+                          ? "bg-arc/10 text-arc-bright"
+                          : "text-ink-400 hover:bg-edge/40 hover:text-ink-100"
+                      }`}
+                    >
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        {t.colors.map((color, i) => (
+                          <span
+                            key={i}
+                            className="h-2.5 w-2.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          {t.name}
+                          {t.animated && (
+                            <span className="text-[9px] text-arc-bright" aria-hidden="true">
+                              ✦
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] text-ink-600">
+                          {t.animated ? "Animated backdrop" : t.id === "light" ? "Bright workspace" : "Classic JARVIS"}
+                        </span>
+                      </span>
+                      {active && (
+                        <span className="text-[11px] text-arc-bright" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-red-500/10 hover:text-red-300"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v8" />
+              <path d="M17.5 6.5a7 7 0 1 1-11 0" />
+            </svg>
+            Sign out
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+          >
+            <span className="w-4 text-center text-[15px]">⚙</span>
+            Settings
+          </button>
+        </div>
       </div>
     </aside>
   )

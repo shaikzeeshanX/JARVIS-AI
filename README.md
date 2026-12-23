@@ -9,8 +9,9 @@
 
 JARVIS is now a **voice-first, Linux-style interface**: use the **＋** menu in
 the chat bar to upload documents or open the knowledge base, the **☰** sidebar
-for settings/history/sign-out, or simply *tell* JARVIS what to do — it speaks
-every reply.
+for About, theme, settings, history and confirmed sign-out, or simply *tell*
+JARVIS what to do — it speaks every reply. The desktop view is split 50/50
+between the chat/composer and an enlarged JARVIS voice interface.
 
 | Voice command | What JARVIS does |
 | --- | --- |
@@ -33,8 +34,10 @@ every reply.
 | Live web research with clickable citations | ✅ |
 | Conversation history — searchable, pinnable, private, per-browser | ✅ |
 | Settings — assistant language, voice selection, output volume | ✅ |
-| Themes — Dark, Light + animated Aurora / Neon / Matrix backdrops (sidebar) | ✅ |
-| Contained, compact breathing JARVIS cube | ✅ |
+| Themes — Dark, Light + animated Aurora / Neon / Matrix backdrops (sidebar Theme button) | ✅ |
+| About JARVIS panel — usage guide, uploads, voice, limits, themes and founder SHAIK ZEESAHN (2026) | ✅ |
+| 50/50 chat + enlarged voice interface split on desktop | ✅ |
+| Sidebar bottom controls (About, Theme, Sign out with confirmation, Settings) | ✅ |
 
 **Roadmap:** Phase 5 — Supabase accounts, cloud sync, deploy to jarvis.adreesumer.com, mobile + desktop.
 
@@ -111,7 +114,7 @@ Passwords can contain letters, numbers, spaces and any symbols — matched exact
 - Passwords are **never** stored in localStorage, sessionStorage, or env vars
 - `/api/auth/unlock` re-verifies the password against the stored hash on every open
 - All chat/memory endpoints return **401** without a valid session
-- Sign out: say **“log out”** or open the **☰** sidebar and press **Sign out** (also wipes local user data; device assistant settings are kept)
+- Sign out: say **“log out”** or open the **☰** sidebar and press **Sign out**, then confirm in the dialog (also wipes local user data; device settings and theme are kept)
 
 ### Fresh reset / wipe all users
 
@@ -149,7 +152,7 @@ app/api/chat/route.ts     The brain: knowledge + research → Ollama/OpenAI stre
 app/api/transcribe/route.ts Voice clip → text (Gemini audio or OpenAI-compatible Whisper)
 lib/ai.ts                 Local engine connection: Ollama status, model, NDJSON → text
 app/api/parse/route.ts    File → text extraction (PDF via unpdf, DOCX via mammoth, PPTX via fflate)
-components/               Sidebar · ChatView · MessageInput · KnowledgePanel · SettingsPanel · CommandCard
+components/               Sidebar · ChatView · MessageInput · KnowledgePanel · SettingsPanel · AboutPanel · CommandCard
 lib/commands.ts           Voice commands — stop, quit, files, history, library, clear, mute
 lib/settings.ts           Assistant language, TTS voice and volume preferences
 lib/theme.ts              Theme list, persistence and animated-backdrop application

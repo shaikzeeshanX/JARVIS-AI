@@ -96,14 +96,17 @@ export default function ChatView({
   busy,
   speaking = false,
   split = false,
+  composer,
 }: {
   messages: Message[]
   busy: boolean
   /** True while JARVIS is reading aloud — the cube zooms in on each phrase. */
   speaking?: boolean
-  /** Voice presence mode: conversation pinned left, JARVIS's cube holds
-   *  the right side of the screen (a bit less than half). */
+  /** Presence mode: conversation + composer on the left half, JARVIS's
+   *  enlarged voice interface on the right half. */
   split?: boolean
+  /** Chat input bar, placed at the bottom of the conversation column. */
+  composer?: React.ReactNode
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -111,15 +114,7 @@ export default function ChatView({
     endRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, busy])
 
-  if (messages.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-6">
-        <div className="aspect-square w-[min(44vh,360px)] max-w-full overflow-hidden">
-          <JarvisOrb fill busy={busy} speaking={speaking} />
-        </div>
-      </div>
-    )
-  }
+  const empty = messages.length === 0
 
   const bubbles = (
     <>
@@ -138,22 +133,33 @@ export default function ChatView({
     </>
   )
 
-  // ── Voice presence mode ───────────────────────────────────
-  // Conversation on the left, JARVIS breathing on the right (44% width),
-  // while the input bar below stays centered as always.
+  // ── Voice presence mode: 50 / 50 split ─────────────────────
+  // Conversation and input share the left half; the enlarged JARVIS
+  // voice interface fills the right half on large screens.
   if (split) {
     return (
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mr-auto w-full max-w-2xl space-y-6 px-5 py-8 lg:pl-10">
-            {bubbles}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {empty ? (
+              <div className="flex h-full items-center justify-center p-6 lg:hidden">
+                <div className="aspect-square w-[min(56vh,520px)] max-w-full overflow-hidden">
+                  <JarvisOrb fill busy={busy} speaking={speaking} />
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto w-full max-w-3xl space-y-6 px-5 py-8 lg:pl-10">
+                {bubbles}
+              </div>
+            )}
           </div>
-        </div>
-        <aside className="hidden w-[36%] max-w-[460px] shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 px-6 py-8 lg:flex">
-          {/* Same compact wrapper as the empty screen, clipped so the cube
-           *  stays comfortably inside its column while pulsing. */}
-          <div className="aspect-square w-[min(38vh,320px)] max-w-full overflow-hidden">
-            <JarvisOrb fill busy={busy} speaking={speaking} />
+          {composer}
+        </section>
+
+        <aside className="hidden w-1/2 shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 px-6 py-8 lg:flex">
+          {/* Enlarged cube frame, clipped so the pulse stays contained. */}
+          <div className="aspect-square w-[min(64vh,620px)] max-w-full overflow-hidden">
+            <JarvisOrb fill busy={busy} speaking={speaking} zoom={116} />
           </div>
         </aside>
       </div>
@@ -161,10 +167,21 @@ export default function ChatView({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
-        {bubbles}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {empty ? (
+          <div className="flex h-full items-center justify-center p-6">
+            <div className="aspect-square w-[min(56vh,520px)] max-w-full overflow-hidden">
+              <JarvisOrb fill busy={busy} speaking={speaking} />
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
+            {bubbles}
+          </div>
+        )}
       </div>
+      {composer}
     </div>
   )
 }

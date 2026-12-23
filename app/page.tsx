@@ -95,6 +95,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [aboutOpen, setAboutOpen] = React.useState(false)
   const [signOutOpen, setSignOutOpen] = React.useState(false)
+  const [chatOpen, setChatOpen] = React.useState(true)
   const [settings, setSettings] = React.useState<JarvisSettings>(DEFAULT_SETTINGS)
   const [settingsLoaded, setSettingsLoaded] = React.useState(false)
   const [theme, setTheme] = React.useState<ThemeId>("dark")
@@ -168,6 +169,7 @@ export default function Home() {
     setSettingsOpen(false)
     setAboutOpen(false)
     setSignOutOpen(false)
+    setChatOpen(true)
     setUploadError("")
     void fetch("/api/auth/logout", { method: "POST" })
       .catch(() => {})
@@ -485,6 +487,7 @@ export default function Home() {
 
     if (!active || busy) return
 
+    setChatOpen(true)
     stopSpeaking()
     abortRef.current = false
     stopRequestedRef.current = false
@@ -692,6 +695,7 @@ export default function Home() {
 
   const newChat = () => {
     stopSpeaking()
+    setChatOpen(true)
     const c = newConversation()
     setConversations((prev) => [c, ...prev])
     setActiveId(c.id)
@@ -699,6 +703,7 @@ export default function Home() {
 
   const selectChat = (id: string) => {
     stopSpeaking()
+    setChatOpen(true)
     setActiveId(id)
   }
 
@@ -951,6 +956,9 @@ export default function Home() {
           busy={busy}
           speaking={speaking}
           split={split}
+          chatOpen={chatOpen}
+          onCloseChat={() => setChatOpen(false)}
+          onOpenChat={() => setChatOpen(true)}
           composer={
             <MessageInput
               onSend={send}

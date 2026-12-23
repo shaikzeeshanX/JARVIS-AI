@@ -22,7 +22,8 @@ const STOP = new Set(
 export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    // Unicode letters/digits so Hindi, Urdu, Arabic, Chinese, etc. also match.
+    .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length > 1 && !STOP.has(t))
 }
 
@@ -118,7 +119,9 @@ export function retrieve(
   const candidates: RetrievedExcerpt[] = []
   for (const doc of library) {
     for (const chunk of chunkText(doc.text)) {
-      const score = scoreChunk(qTokens, chunk)
+      // Include the document name so questions like "what does report.pdf say?"
+      // can find the right file even when its text never repeats the filename.
+      const score = scoreChunk(qTokens, `${doc.name}\n${chunk}`)
       if (score > 0) candidates.push({ doc: doc.name, text: chunk, score })
     }
   }

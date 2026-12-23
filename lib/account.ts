@@ -17,6 +17,8 @@ export interface AccountHint {
 const ACCOUNT_KEY = "jarvis.account.v1"
 const CONVERSATIONS_KEY = "jarvis.conversations.v1"
 const CLEAN_SLATE_KEY = "jarvis.cleanSlate.v3"
+const SETTINGS_KEY = "jarvis.settings.v1"
+const THEME_KEY = "jarvis.theme.v1"
 const KNOWLEDGE_DB = "jarvis-kb"
 
 export function loadAccountHint(): AccountHint | null {
@@ -62,10 +64,17 @@ export function clearLocalUserData() {
   try {
     window.localStorage.removeItem(CONVERSATIONS_KEY)
     window.localStorage.removeItem(ACCOUNT_KEY)
-    // Clear any other legacy jarvis.* keys, but keep the clean-slate marker.
+    // Clear any other legacy jarvis.* keys, but keep the clean-slate marker
+    // and the device-level assistant settings and theme.
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
       const key = window.localStorage.key(i)
-      if (key && key.startsWith("jarvis.") && key !== CLEAN_SLATE_KEY) {
+      if (
+        key &&
+        key.startsWith("jarvis.") &&
+        key !== CLEAN_SLATE_KEY &&
+        key !== SETTINGS_KEY &&
+        key !== THEME_KEY
+      ) {
         window.localStorage.removeItem(key)
       }
     }

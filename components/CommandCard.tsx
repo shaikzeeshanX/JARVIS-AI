@@ -28,7 +28,7 @@ export default function CommandCard({ m, intent }: { m: { content: string }; int
         J
       </div>
       <div className="min-w-0 flex-1">
-        <div className="inline-flex items-start gap-2 rounded-xl border border-edge bg-panel/70 px-3.5 py-2.5 text-[13.5px] leading-6 text-slate-400">
+        <div className="inline-flex items-start gap-2 rounded-xl border border-edge bg-panel/70 px-3.5 py-2.5 text-[13.5px] leading-6 text-ink-400">
           <span className="text-sm leading-6">{icon}</span>
           <span className="whitespace-pre-wrap">{m.content}</span>
         </div>

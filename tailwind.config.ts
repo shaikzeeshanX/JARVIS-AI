@@ -9,13 +9,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        void: "#05070d",
-        panel: "#0a0e17",
-        edge: "#16202f",
+        // Theme-aware palette — values live in app/globals.css.
+        void: "rgb(var(--jarvis-void) / <alpha-value>)",
+        panel: "rgb(var(--jarvis-panel) / <alpha-value>)",
+        edge: "rgb(var(--jarvis-edge) / <alpha-value>)",
         arc: {
-          dim: "#0a5a8f",
-          DEFAULT: "#0fa3ff",
-          bright: "#5cc8ff",
+          dim: "rgb(var(--jarvis-arc-dim) / <alpha-value>)",
+          DEFAULT: "rgb(var(--jarvis-arc) / <alpha-value>)",
+          bright: "rgb(var(--jarvis-arc-bright) / <alpha-value>)",
+        },
+        // Themed text scale (replaces slate-* inside the JARVIS app).
+        ink: {
+          50: "rgb(var(--jarvis-ink-50) / <alpha-value>)",
+          100: "rgb(var(--jarvis-ink-100) / <alpha-value>)",
+          200: "rgb(var(--jarvis-ink-200) / <alpha-value>)",
+          300: "rgb(var(--jarvis-ink-300) / <alpha-value>)",
+          400: "rgb(var(--jarvis-ink-400) / <alpha-value>)",
+          500: "rgb(var(--jarvis-ink-500) / <alpha-value>)",
+          600: "rgb(var(--jarvis-ink-600) / <alpha-value>)",
+          700: "rgb(var(--jarvis-ink-700) / <alpha-value>)",
         },
       },
       fontFamily: {
@@ -23,8 +35,8 @@ const config: Config = {
         mono: ["'JetBrains Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        glow: "0 0 24px rgba(15, 163, 255, 0.25)",
-        "glow-strong": "0 0 48px rgba(15, 163, 255, 0.4)",
+        glow: "0 0 24px rgb(var(--jarvis-arc) / 0.25)",
+        "glow-strong": "0 0 48px rgb(var(--jarvis-arc) / 0.4)",
       },
       keyframes: {
         "fade-up": {
@@ -38,13 +50,13 @@ const config: Config = {
         // JARVIS zooms in and out while answering — a gentle, contained pulse.
         breathe: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.04)" },
+          "50%": { transform: "scale(1.03)" },
         },
         // While the voice is speaking: a slightly stronger pulse so the cube
         // visibly "talks" with JARVIS without overflowing its frame.
         speak: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.06)" },
+          "50%": { transform: "scale(1.045)" },
         },
       },
       animation: {

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server"
 import { sessionFromRequest } from "@/lib/auth"
+import { LANGUAGES, languageByCode } from "@/lib/settings"
 
 /**
  * POST /api/transcribe — turn a recorded voice clip into text.
@@ -58,12 +59,18 @@ export async function POST(req: NextRequest) {
     return json({ error: "Not authenticated. Log in through the terminal." }, 401)
   }
 
-  let body: { audio?: unknown; mimeType?: unknown } = {}
+  let body: { audio?: unknown; mimeType?: unknown; language?: unknown } = {}
   try {
     body = await req.json()
   } catch {
     return json({ error: "Invalid request body." }, 400)
   }
+
+  const languageCode =
+    typeof body.language === "string" && LANGUAGES.some((l) => l.code === body.language)
+      ? body.language
+      : "en"
+  const selectedLanguage = languageByCode(languageCode)
 
   const rawAudio = typeof body.audio === "string" ? body.audio : ""
   const base64 = rawAudio
@@ -111,7 +118,8 @@ export async function POST(req: NextRequest) {
                 {
                   text:
                     "Transcribe the speech in this audio exactly as spoken. " +
-                    "The speaker may be giving a short English command or message to a personal assistant. " +
+                    `The speaker may be giving a short command or message to a personal assistant, likely in ${selectedLanguage.english}. ` +
+                    "Transcribe in the language actually spoken and preserve the speaker's words. " +
                     "Return ONLY the spoken words as plain text — no quotes, labels, commentary or extra punctuation.",
                 },
               ],
@@ -164,6 +172,7 @@ export async function POST(req: NextRequest) {
     const filename = mimeType.includes("wav") ? "speech.wav" : "speech.webm"
     form.append("file", new Blob([audioBytes], { type: mimeType }), filename)
     form.append("model", cleanEnv(process.env.OPENAI_TRANSCRIBE_MODEL) || "whisper-1")
+    form.append("language", languageCode)
     form.append("response_format", "json")
 
     const upstream = await fetch(`${base}/audio/transcriptions`, {

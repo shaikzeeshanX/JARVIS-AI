@@ -30,10 +30,10 @@ function SourceChips({ sources }: { sources: Source[] }) {
           <span className="shrink-0 font-mono font-semibold text-arc-bright">
             [{i + 1}]
           </span>
-          <span className="truncate text-slate-400 group-hover:text-slate-200">
+          <span className="truncate text-ink-400 group-hover:text-ink-200">
             {s.title}
           </span>
-          <span className="shrink-0 text-slate-600">{domainOf(s.url)}</span>
+          <span className="shrink-0 text-ink-600">{domainOf(s.url)}</span>
         </a>
       ))}
     </div>
@@ -43,7 +43,7 @@ function SourceChips({ sources }: { sources: Source[] }) {
 function DocChips({ docs }: { docs: string[] }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      <span className="text-[10px] uppercase tracking-wider text-slate-600">
+      <span className="text-[10px] uppercase tracking-wider text-ink-600">
         from your library
       </span>
       {docs.map((d) => (
@@ -68,7 +68,7 @@ function Bubble({ m }: { m: Message }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end animate-fade-up">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md border border-arc/30 bg-arc/15 px-4 py-3 text-[15px] leading-7 text-slate-100">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md border border-arc/30 bg-arc/15 px-4 py-3 text-[15px] leading-7 text-ink-100">
           {m.content}
         </div>
       </div>
@@ -114,7 +114,7 @@ export default function ChatView({
   if (messages.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="aspect-square w-[min(52vh,440px)] max-w-full">
+        <div className="aspect-square w-[min(44vh,360px)] max-w-full overflow-hidden">
           <JarvisOrb fill busy={busy} speaking={speaking} />
         </div>
       </div>
@@ -127,7 +127,7 @@ export default function ChatView({
         <Bubble key={m.id} m={m} />
       ))}
       {busy && (
-        <div className="flex items-center gap-3 text-sm text-slate-500">
+        <div className="flex items-center gap-3 text-sm text-ink-500">
           <div className="flex h-8 w-8 items-center justify-center rounded-full border border-arc/40 bg-arc/10">
             <span className="h-2 w-2 animate-pulse-soft rounded-full bg-arc-bright" />
           </div>
@@ -149,10 +149,10 @@ export default function ChatView({
             {bubbles}
           </div>
         </div>
-        <aside className="hidden w-[40%] max-w-[560px] shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 px-6 py-8 lg:flex">
-          {/* Same wrapper as the empty screen, so the cube is framed identically
-           *  and never spills past the column while zooming. */}
-          <div className="aspect-square w-[min(46vh,400px)] max-w-full">
+        <aside className="hidden w-[36%] max-w-[460px] shrink-0 items-center justify-center overflow-hidden border-l border-edge bg-void/40 px-6 py-8 lg:flex">
+          {/* Same compact wrapper as the empty screen, clipped so the cube
+           *  stays comfortably inside its column while pulsing. */}
+          <div className="aspect-square w-[min(38vh,320px)] max-w-full overflow-hidden">
             <JarvisOrb fill busy={busy} speaking={speaking} />
           </div>
         </aside>

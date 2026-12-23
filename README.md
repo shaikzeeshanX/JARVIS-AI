@@ -7,9 +7,10 @@
 
 ## Phase 4 — Voice OS (current) ✅
 
-JARVIS is now a **voice-first, Linux-style interface**: there are no upload
-buttons, no history shortcuts, no research toggles in the UI. You *tell*
-JARVIS what to do, and it does it — speaking every reply.
+JARVIS is now a **voice-first, Linux-style interface**: use the **＋** menu in
+the chat bar to upload documents or open the knowledge base, the **☰** sidebar
+for settings/history/sign-out, or simply *tell* JARVIS what to do — it speaks
+every reply.
 
 | Voice command | What JARVIS does |
 | --- | --- |
@@ -26,12 +27,14 @@ JARVIS what to do, and it does it — speaking every reply.
 | --- | --- |
 | Sentence-by-sentence speech — JARVIS talks **while** it answers | ✅ |
 | All 46 command phrases unit-tested | ✅ |
-| Document uploads — PDF · DOCX · TXT · MD · CSV · JSON (voice-only) | ✅ |
+| Document uploads — PDF · DOCX · PPTX · TXT · MD · CSV · JSON (＋ menu or voice) | ✅ |
+| Upload limits — max 10 files / 4 MB per batch (split larger folders) | ✅ |
 | Private knowledge base (IndexedDB, excerpts-only egress) | ✅ |
 | Live web research with clickable citations | ✅ |
-| Conversation history — voice-opened, private, per-browser | ✅ |
-| Local AI via Ollama — real answers, no API key, no cloud | ✅ |
-| Giant breathing JARVIS orb (empty screen) | ✅ |
+| Conversation history — searchable, pinnable, private, per-browser | ✅ |
+| Settings — assistant language, voice selection, output volume | ✅ |
+| Themes — Dark, Light + animated Aurora / Neon / Matrix backdrops (sidebar) | ✅ |
+| Contained, compact breathing JARVIS cube | ✅ |
 
 **Roadmap:** Phase 5 — Supabase accounts, cloud sync, deploy to jarvis.adreesumer.com, mobile + desktop.
 
@@ -72,9 +75,9 @@ internet needed for inference.
 | `OPENAI_MODEL` | `gpt-4o-mini` | cloud model |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | any OpenAI-compatible endpoint (Groq, OpenRouter, Gemini…) |
 
-The top bar shows **LOCAL AI · OLLAMA** when the local engine is answering. If
-Ollama is down or the model is missing, the reply says so and the status turns
-red **AI OFFLINE** — JARVIS never fakes an answer. Keys stay **server-side only**
+The top bar shows **LOCAL AI** or **AI ONLINE** when an engine is answering.
+If the engine is down, the reply says so and the status turns red
+**AI OFFLINE** — JARVIS never fakes an answer. Keys stay **server-side only**
 and are never sent to the browser.
 
 > **Deploying to Vercel?** Ollama only runs on your own computer, so a hosted
@@ -108,7 +111,7 @@ Passwords can contain letters, numbers, spaces and any symbols — matched exact
 - Passwords are **never** stored in localStorage, sessionStorage, or env vars
 - `/api/auth/unlock` re-verifies the password against the stored hash on every open
 - All chat/memory endpoints return **401** without a valid session
-- Sign out: say **“log out”** or press **⏻ Sign out** in the top bar (also wipes local device data)
+- Sign out: say **“log out”** or open the **☰** sidebar and press **Sign out** (also wipes local user data; device assistant settings are kept)
 
 ### Fresh reset / wipe all users
 
@@ -145,10 +148,13 @@ app/api/memory/route.ts   Per-user conversation memory (Blob, private)
 app/api/chat/route.ts     The brain: knowledge + research → Ollama/OpenAI stream
 app/api/transcribe/route.ts Voice clip → text (Gemini audio or OpenAI-compatible Whisper)
 lib/ai.ts                 Local engine connection: Ollama status, model, NDJSON → text
-app/api/parse/route.ts    File → text extraction (PDF via unpdf, DOCX via mammoth)
-components/               Sidebar · ChatView · MessageInput · KnowledgePanel · CommandCard
+app/api/parse/route.ts    File → text extraction (PDF via unpdf, DOCX via mammoth, PPTX via fflate)
+components/               Sidebar · ChatView · MessageInput · KnowledgePanel · SettingsPanel · CommandCard
 lib/commands.ts           Voice commands — stop, quit, files, history, library, clear, mute
-lib/chunk.ts              Chunking + keyword retrieval (browser-side, privacy-first)
+lib/settings.ts           Assistant language, TTS voice and volume preferences
+lib/theme.ts              Theme list, persistence and animated-backdrop application
+lib/uploadLimits.ts       Shared upload limits (10 files / 4 MB per batch)
+lib/chunk.ts              Chunking + Unicode-friendly keyword retrieval (browser-side, privacy-first)
 lib/db.ts                 Knowledge base storage — IndexedDB, device-local only
 lib/search.ts             Live web search: Tavily (optional) → Google News → Wikipedia
 lib/speech.ts             TTS with sentence-streaming (Web Speech synthesis)
@@ -187,6 +193,8 @@ Without a key, JARVIS automatically uses the free providers — citations work i
 ## Voice notes
 
 - Voice **output** uses the free built-in Web Speech synthesis API — no API cost.
+- Open **☰ → Settings** to choose the assistant **language**, a specific **voice**, and **volume**.
+- Pick a **Theme** directly in the sidebar: Dark, Light, or animated Aurora, Neon and Matrix backdrops.
 - Voice **input** records with `MediaRecorder` (Chrome / Edge / Firefox / Safari) and transcribes through `/api/transcribe` using the configured AI provider (Gemini audio or OpenAI-compatible Whisper).
 - Allow microphone permission when the browser asks; tap 🎤 to start and ⏹ to finish and send.
-- Toggle speech output with **🔊 Voice ON** in the top bar, or stop any speech by clicking it mid-sentence.
+- Toggle speech output with **🔊** in the top bar, or stop any speech by using "stop".

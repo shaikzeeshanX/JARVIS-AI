@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { languageByCode } from "./settings"
 
 /**
  * Voice layer — Web Speech API (free, built into the browser, no API cost).
@@ -14,6 +15,24 @@ import * as React from "react"
  */
 
 let voices: SpeechSynthesisVoice[] = []
+
+/** User preferences applied to every spoken utterance. */
+let preferredVoiceURI = ""
+let speechVolume = 1
+let speechLanguage = languageByCode("en").speechLang
+
+export function setPreferredVoice(voiceURI: string) {
+  preferredVoiceURI = typeof voiceURI === "string" ? voiceURI : ""
+}
+
+export function setSpeechVolume(volume: number) {
+  const n = Number(volume)
+  speechVolume = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1
+}
+
+export function setSpeechLanguage(code: string) {
+  speechLanguage = languageByCode(code).speechLang
+}
 
 function ensureVoices(): Promise<SpeechSynthesisVoice[]> {
   return new Promise((resolve) => {
@@ -35,6 +54,23 @@ function ensureVoices(): Promise<SpeechSynthesisVoice[]> {
 }
 
 function pickVoice(list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  if (list.length === 0) return undefined
+  if (preferredVoiceURI) {
+    const chosen = list.find((v) => v.voiceURI === preferredVoiceURI)
+    if (chosen) return chosen
+  }
+
+  const base = speechLanguage.split("-")[0].toLowerCase()
+  const sameLanguage = list.filter((v) =>
+    v.lang.toLowerCase().replace("_", "-").startsWith(base)
+  )
+  if (sameLanguage.length > 0) {
+    return (
+      sameLanguage.find((v) => /Google|Microsoft|Natural|Online/i.test(v.name)) ??
+      sameLanguage[0]
+    )
+  }
+
   return (
     list.find((v) => /en[-_]/i.test(v.lang) && /Google|Microsoft|Natural|Online/i.test(v.name)) ??
     list.find((v) => /^en/i.test(v.lang)) ??
@@ -254,9 +290,10 @@ async function pump() {
   const utter = new SpeechSynthesisUtterance(chunk.text)
   const voice = pickVoice(list)
   if (voice) utter.voice = voice
+  utter.lang = voice?.lang || speechLanguage
   utter.rate = SPEECH_RATE
   utter.pitch = 1
-  utter.volume = 1
+  utter.volume = speechVolume
 
   active = { utter, chunkStart: chunk.start, chunkEnd: chunk.end }
   anchorCursor = chunk.start

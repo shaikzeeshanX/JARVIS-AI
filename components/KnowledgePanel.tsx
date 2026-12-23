@@ -82,16 +82,16 @@ export default function KnowledgePanel({
       <aside className="relative flex h-full w-full max-w-[380px] flex-col border-l border-edge bg-panel shadow-2xl animate-fade-up">
         <header className="flex items-center justify-between border-b border-edge px-4 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold tracking-wide text-slate-100">
+            <h2 className="text-sm font-semibold tracking-wide text-ink-100">
               📚 Knowledge Base
             </h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-ink-500">
               Private · stored in this browser only
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-edge/50 hover:text-slate-200"
+            className="rounded-lg p-2 text-ink-500 transition hover:bg-edge/50 hover:text-ink-200"
             aria-label="Close knowledge base"
           >
             ✕
@@ -99,16 +99,18 @@ export default function KnowledgePanel({
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          {/* Voice-only intake — no buttons, JARVIS opens the picker */}
+          {/* Intake: the ＋ menu in the chat bar or the voice command */}
           <div className="rounded-xl border border-dashed border-arc/30 bg-arc/5 px-4 py-3 text-center text-[12px] leading-5 text-arc-bright/90">
-            🎤 Say <span className="font-semibold">“choose files”</span> and
-            I'll open the picker for you.
+            📎 Use the <span className="font-semibold">＋</span> button in the chat
+            bar (files or a folder) or say
+            <span className="font-semibold"> “choose files”</span> to upload PDF,
+            DOCX, PPTX, TXT, MD, CSV or JSON files. Max 10 files / 4 MB per batch.
             {uploading && <span className="ml-1 animate-pulse-soft">⏳ reading…</span>}
           </div>
 
           {/* Quick note */}
           <div className="rounded-xl border border-edge bg-void/40 p-3">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-ink-500">
               Quick memory
             </div>
             <textarea
@@ -116,12 +118,12 @@ export default function KnowledgePanel({
               onChange={(e) => setNote(e.target.value)}
               rows={2}
               placeholder="e.g. I prefer concise answers with bullet points."
-              className="w-full resize-none rounded-lg border border-edge bg-transparent px-2.5 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:border-arc/40 focus:outline-none"
+              className="w-full resize-none rounded-lg border border-edge bg-transparent px-2.5 py-2 text-sm text-ink-200 placeholder:text-ink-600 focus:border-arc/40 focus:outline-none"
             />
             <button
               onClick={saveNote}
               disabled={!note.trim()}
-              className="mt-2 w-full rounded-lg bg-arc px-3 py-2 text-xs font-semibold text-void transition hover:bg-arc-bright disabled:bg-edge disabled:text-slate-600"
+              className="mt-2 w-full rounded-lg bg-arc px-3 py-2 text-xs font-semibold text-void transition hover:bg-arc-bright disabled:bg-edge disabled:text-ink-600"
             >
               Remember this
             </button>
@@ -129,7 +131,7 @@ export default function KnowledgePanel({
 
           {/* Test retrieval */}
           <div className="rounded-xl border border-edge bg-void/40 p-3">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-ink-500">
               Test a question
             </div>
             <div className="flex gap-2">
@@ -138,11 +140,11 @@ export default function KnowledgePanel({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && testSearch()}
                 placeholder="What would JARVIS find?"
-                className="min-w-0 flex-1 rounded-lg border border-edge bg-transparent px-2.5 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:border-arc/40 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-edge bg-transparent px-2.5 py-2 text-sm text-ink-200 placeholder:text-ink-600 focus:border-arc/40 focus:outline-none"
               />
               <button
                 onClick={testSearch}
-                className="rounded-lg border border-edge px-3 text-xs text-slate-400 transition hover:border-arc/40 hover:text-arc-bright"
+                className="rounded-lg border border-edge px-3 text-xs text-ink-400 transition hover:border-arc/40 hover:text-arc-bright"
               >
                 Find
               </button>
@@ -157,7 +159,7 @@ export default function KnowledgePanel({
                     <div className="mb-1 text-[10px] font-medium text-arc-bright">
                       📄 {r.doc}
                     </div>
-                    <p className="line-clamp-3 text-[11px] leading-4 text-slate-500">
+                    <p className="line-clamp-3 text-[11px] leading-4 text-ink-500">
                       {r.text.slice(0, 220)}…
                     </p>
                   </div>
@@ -165,7 +167,7 @@ export default function KnowledgePanel({
               </div>
             )}
             {query.trim() && results.length === 0 && docs.length > 0 && (
-              <p className="mt-3 text-[11px] text-slate-600">
+              <p className="mt-3 text-[11px] text-ink-600">
                 No matching excerpts — try different wording.
               </p>
             )}
@@ -173,11 +175,11 @@ export default function KnowledgePanel({
 
           {/* Library */}
           <div>
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-ink-500">
               Library ({docs.length})
             </div>
             {docs.length === 0 && (
-              <p className="rounded-xl border border-dashed border-edge p-4 text-center text-[12px] text-slate-600">
+              <p className="rounded-xl border border-dashed border-edge p-4 text-center text-[12px] text-ink-600">
                 Empty. Say “choose files” and pick a project file, notes or a
                 PDF — I'll answer questions straight from them.
               </p>
@@ -192,10 +194,10 @@ export default function KnowledgePanel({
                     {d.kind === "note" ? "📝" : "📄"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] text-slate-300">
+                    <div className="truncate text-[13px] text-ink-300">
                       {d.name}
                     </div>
-                    <div className="text-[10px] text-slate-600">
+                    <div className="text-[10px] text-ink-600">
                       {d.chars.toLocaleString()} characters ·{" "}
                       {chunkText(d.text).length} chunks ·{" "}
                       {new Date(d.createdAt).toLocaleDateString()}
@@ -204,7 +206,7 @@ export default function KnowledgePanel({
                   <button
                     onClick={() => remove(d.id)}
                     aria-label={`Delete ${d.name}`}
-                    className="hidden rounded p-1 text-slate-600 transition hover:text-red-400 group-hover:block"
+                    className="hidden rounded p-1 text-ink-600 transition hover:text-red-400 group-hover:block"
                   >
                     ✕
                   </button>
@@ -214,7 +216,7 @@ export default function KnowledgePanel({
           </div>
         </div>
 
-        <footer className="border-t border-edge px-4 py-3 text-[10.5px] leading-4 text-slate-600">
+        <footer className="border-t border-edge px-4 py-3 text-[10.5px] leading-4 text-ink-600">
           🔒 Only relevant excerpts are sent with each question — your full
           documents never leave this device.
         </footer>

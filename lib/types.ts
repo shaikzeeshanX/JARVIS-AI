@@ -43,4 +43,6 @@ export interface Conversation {
   messages: Message[]
   createdAt: number
   updatedAt: number
+  /** Pinned conversations stay at the top of the sidebar history. */
+  pinned?: boolean
 }

@@ -20,7 +20,7 @@ export default function JarvisOrb({
   busy = false,
   speaking = false,
   fill = false,
-  zoom = 115,
+  zoom = 112,
 }: {
   size?: number
   busy?: boolean

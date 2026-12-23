@@ -6,6 +6,7 @@ import ChatView from "@/components/ChatView"
 import MessageInput from "@/components/MessageInput"
 import JarvisOrb from "@/components/JarvisOrb"
 import KnowledgePanel from "@/components/KnowledgePanel"
+import SettingsPanel from "@/components/SettingsPanel"
 import LoginTerminal from "@/components/LoginTerminal"
 import type { Conversation, DocExcerpt, Message, Source } from "@/lib/types"
 import {
@@ -24,18 +25,41 @@ import {
   saveAccountHint,
   type AccountHint,
 } from "@/lib/account"
-import { retrieve } from "@/lib/chunk"
+import { chunkText, retrieve } from "@/lib/chunk"
 import {
   detectCommand,
   type CommandIntent,
 } from "@/lib/commands"
 import {
   setMuted,
+  setPreferredVoice,
+  setSpeechLanguage,
+  setSpeechVolume,
   speak,
   speakRemainder,
   stopSpeaking,
   useSpeakingState,
 } from "@/lib/speech"
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  type JarvisSettings,
+} from "@/lib/settings"
+import {
+  MAX_UPLOAD_FILES,
+  MAX_UPLOAD_TOTAL_BYTES,
+  MAX_UPLOAD_TOTAL_MB,
+  UPLOAD_ACCEPT,
+  UPLOAD_TYPES_LABEL,
+} from "@/lib/uploadLimits"
+import {
+  THEMES,
+  applyTheme,
+  loadTheme,
+  saveTheme,
+  type ThemeId,
+} from "@/lib/theme"
 
 /**
  * JARVIS — voice-first, Linux-style.
@@ -68,7 +92,13 @@ export default function Home() {
   >("unknown")
   const [sidebarOpen, setSidebarOpen] = React.useState(false)
   const [kbOpen, setKbOpen] = React.useState(false)
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [settings, setSettings] = React.useState<JarvisSettings>(DEFAULT_SETTINGS)
+  const [settingsLoaded, setSettingsLoaded] = React.useState(false)
+  const [theme, setTheme] = React.useState<ThemeId>("dark")
+  const [themeLoaded, setThemeLoaded] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
+  const [uploadError, setUploadError] = React.useState("")
   const [docCount, setDocCount] = React.useState(0)
   const [auth, setAuth] = React.useState<"loading" | "gate" | "lock" | "in">("loading")
   const [sessionUser, setSessionUser] = React.useState<string | null>(null)
@@ -131,6 +161,10 @@ export default function Home() {
   const signOut = React.useCallback(() => {
     stopSpeaking()
     clearAccountHint()
+    filesPromptRef.current = 0
+    setKbOpen(false)
+    setSettingsOpen(false)
+    setUploadError("")
     void fetch("/api/auth/logout", { method: "POST" })
       .catch(() => {})
       .finally(() => {
@@ -151,10 +185,54 @@ export default function Home() {
   const activeIdRef = React.useRef<string | null>(null)
   activeIdRef.current = activeId
 
+  const openFilePicker = React.useCallback(() => {
+    filesPromptRef.current = Date.now()
+    const input = document.getElementById("jarvis-file-picker") as HTMLInputElement | null
+    input?.click()
+  }, [])
+
+  const openFolderPicker = React.useCallback(() => {
+    filesPromptRef.current = Date.now()
+    const input = document.getElementById("jarvis-folder-picker") as HTMLInputElement | null
+    input?.click()
+  }, [])
+
   React.useEffect(() => {
     // The header toggle is a mute switch: audio off, reading still advances.
     setMuted(!voiceOn)
   }, [voiceOn])
+
+  // ── Settings: language, voice and volume ──────────────────
+  React.useEffect(() => {
+    const loaded = loadSettings()
+    setSettings(loaded)
+    setSpeechVolume(loaded.volume)
+    setPreferredVoice(loaded.voiceURI)
+    setSpeechLanguage(loaded.language)
+    setSettingsLoaded(true)
+  }, [])
+
+  React.useEffect(() => {
+    if (!settingsLoaded) return
+    saveSettings(settings)
+    setSpeechVolume(settings.volume)
+    setPreferredVoice(settings.voiceURI)
+    setSpeechLanguage(settings.language)
+  }, [settings, settingsLoaded])
+
+  // ── Theme: dark, light and animated backdrops ──────────────
+  React.useEffect(() => {
+    const saved = loadTheme()
+    setTheme(saved)
+    applyTheme(saved)
+    setThemeLoaded(true)
+  }, [])
+
+  React.useEffect(() => {
+    if (!themeLoaded) return
+    saveTheme(theme)
+    applyTheme(theme)
+  }, [theme, themeLoaded])
 
   // ── Restore history on first paint ─────────────────────────
   React.useEffect(() => {
@@ -305,9 +383,7 @@ export default function Home() {
 
         case "files": {
           runLocal(intent.say ?? "Opening the file picker.", { intent, silent: true })
-          filesPromptRef.current = Date.now()
-          const input = document.getElementById("jarvis-file-picker") as HTMLInputElement | null
-          input?.click()
+          openFilePicker()
           return true
         }
 
@@ -342,7 +418,7 @@ export default function Home() {
       }
       return false
     },
-    [signOut]
+    [signOut, openFilePicker]
   )
 
   // Helpers used inside runCommand (stable refs)
@@ -425,18 +501,38 @@ export default function Home() {
     // Retrieve relevant excerpts from the private library — client-side, so
     // only these snippets ever leave the browser.
     let context: DocExcerpt[] = []
-    if (docCount > 0) {
-      try {
-        const library = await allDocs()
-        context = retrieve(
-          text,
-          library.map((d) => ({ name: d.name, text: d.text })),
-          4,
-          4000
-        ).map((e) => ({ doc: e.doc, text: e.text }))
-      } catch {
-        context = []
+    try {
+      const library = await allDocs()
+      if (library.length > 0) {
+        const indexed = library.map((d) => ({ name: d.name, text: d.text }))
+        context = retrieve(text, indexed, 4, 4000).map((e) => ({
+          doc: e.doc,
+          text: e.text,
+        }))
+        // Generic questions like "summarize this file" or "what is it about?"
+        // may share no keywords with the document. Fall back to the latest
+        // documents so JARVIS can still read and explain them.
+        const asksAboutLibrary =
+          /\b(?:file|files|document|documents?|docs?|pdf|pptx?|ppt|word|slides?|presentation|upload(?:ed)?|attachment|library|summari[sz]e|summary|overview|memori[sz]e[ds]?|learn(?:ed)?|contents?|notes?)\b/i.test(
+            text
+          ) ||
+          /\b(?:about|from|in)\s+(?:it|this|that|them|these|those)\b/i.test(text) ||
+          /\bwhat does (?:it|this|that) say\b/i.test(text)
+        if (context.length === 0 && asksAboutLibrary) {
+          const recent = [...library]
+            .sort((a, b) => b.createdAt - a.createdAt)
+            .slice(0, 2)
+          context = recent
+            .flatMap((d) =>
+              chunkText(d.text)
+                .slice(0, 2)
+                .map((chunk) => ({ doc: d.name, text: chunk }))
+            )
+            .slice(0, 4)
+        }
       }
+    } catch {
+      context = []
     }
 
     // Voice state for this response
@@ -450,6 +546,7 @@ export default function Home() {
         body: JSON.stringify({
           research: "auto",
           context,
+          language: settings.language,
           messages: history.map((m) => ({ role: m.role, content: m.content })),
         }),
       })
@@ -604,21 +701,53 @@ export default function Home() {
     })
   }
 
-  // ── The picker flow: JARVIS opens it, the user chooses ─────
+  const togglePinChat = (id: string) => {
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === id ? { ...c, pinned: !c.pinned, updatedAt: Date.now() } : c
+      )
+    )
+  }
+
+  // ── The picker flow: plus menu or "choose files" ───────────
   const uploadFiles = async (files: File[]) => {
-    if (uploading || files.length === 0) return
-    setUploading(true)
     const fromPicker = Date.now() - filesPromptRef.current < 90_000
     filesPromptRef.current = 0
+    if (uploading || files.length === 0) return
+
+    setUploadError("")
+
+    if (files.length > MAX_UPLOAD_FILES) {
+      const message =
+        `You selected ${files.length} files. JARVIS can accept up to ${MAX_UPLOAD_FILES} files per upload. ` +
+        `Please split the folder into smaller batches and try again.`
+      setUploadError(message)
+      if (fromPicker) runLocal(message, {})
+      return
+    }
+
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0)
+    if (totalBytes > MAX_UPLOAD_TOTAL_BYTES) {
+      const totalMb = (totalBytes / (1024 * 1024)).toFixed(1)
+      const message =
+        `Those files total ${totalMb} MB. The maximum is ${MAX_UPLOAD_TOTAL_MB} MB per upload. ` +
+        `Please split the folder into smaller batches or choose fewer/smaller files and try again.`
+      setUploadError(message)
+      if (fromPicker) runLocal(message, {})
+      return
+    }
+
+    setUploading(true)
     try {
       const form = new FormData()
       for (const f of files) form.append("files", f)
 
       const res = await fetch("/api/parse", { method: "POST", body: form })
-      if (!res.ok) throw new Error("Parser unavailable.")
+      if (!res.ok) throw new Error(await readError(res))
       const data = await res.json()
 
       let added = 0
+      const addedNames: string[] = []
       const failed: string[] = []
       for (const f of data.files ?? []) {
         if (f.ok && f.text) {
@@ -631,6 +760,7 @@ export default function Home() {
             createdAt: Date.now(),
           })
           added++
+          addedNames.push(f.name)
         } else {
           failed.push(f.name)
         }
@@ -638,25 +768,36 @@ export default function Home() {
 
       setDocCount((await allDocs()).length)
 
+      if (failed.length > 0) {
+        setUploadError(
+          `Couldn't read ${failed.length} file${failed.length === 1 ? "" : "s"}: ${failed.join(", ")}. ` +
+            `Supported types: ${UPLOAD_TYPES_LABEL}.`
+        )
+      }
+
       if (!fromPicker) return // silent background upload
 
       setKbOpen(true) // show JARVIS what it just received
 
       if (added > 0) {
-        const names = files.map((f) => f.name).join(", ")
+        const names = addedNames.join(", ")
         const say =
           `Received ${added} file${added === 1 ? "" : "s"}: ${names}. ` +
           `I've added them to the knowledge base. What would you like to know about them?`
         runLocal(say, {})
       } else {
-        runLocal(
-          `I couldn't read ${failed.length} of those files — only PDF, Word, TXT, Markdown, CSV and JSON are supported.`,
-          {}
-        )
+        const message =
+          `I couldn't read ${failed.length} of those files — only ${UPLOAD_TYPES_LABEL} are supported. ` +
+          `For an old .ppt, save it as .pptx and upload again.`
+        setUploadError(message)
+        runLocal(message, {})
       }
     } catch (err) {
+      const message =
+        err instanceof Error && err.message ? err.message : "I couldn't reach the parser."
       console.error("Upload failed:", err)
-      if (fromPicker) runLocal("Upload failed — I couldn't reach the parser.", {})
+      setUploadError(message)
+      if (fromPicker) runLocal(`Upload failed — ${message}`, {})
     } finally {
       setUploading(false)
     }
@@ -676,9 +817,9 @@ export default function Home() {
 
   const statusText =
     mode === "live"
-      ? "AI ONLINE · OPENAI"
+      ? "AI ONLINE"
       : mode === "ollama"
-        ? "LOCAL AI · OLLAMA"
+        ? "LOCAL AI"
         : mode === "offline"
           ? "AI OFFLINE"
           : "STARTING…"
@@ -690,7 +831,7 @@ export default function Home() {
         ? "bg-arc-bright shadow-[0_0_10px_rgba(92,200,255,0.8)]"
         : mode === "offline"
           ? "bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)]"
-          : "bg-slate-500"
+          : "bg-ink-500"
 
   // ── Auth gate ───────────────────────────────────────────────
   if (auth === "loading") {
@@ -698,7 +839,7 @@ export default function Home() {
       <main className="flex h-screen items-center justify-center bg-void">
         <div className="flex flex-col items-center gap-4">
           <JarvisOrb size={72} busy />
-          <span className="font-mono text-xs tracking-wide text-slate-500">
+          <span className="font-mono text-xs tracking-wide text-ink-500">
             verifying session…
           </span>
         </div>
@@ -724,14 +865,22 @@ export default function Home() {
   }
 
   return (
-    <main className="flex h-screen overflow-hidden">
+    <main className="relative isolate flex h-screen overflow-hidden">
+      {/* Theme backdrop (animated for Aurora / Neon / Matrix) */}
+      <div className="jarvis-backdrop pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+
       <Sidebar
         conversations={conversations}
         activeId={activeId}
         onNew={newChat}
         onSelect={selectChat}
         onDelete={deleteChat}
+        onTogglePin={togglePinChat}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onSignOut={signOut}
         collapsed={!sidebarOpen}
+        theme={theme}
+        onThemeChange={setTheme}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -739,7 +888,7 @@ export default function Home() {
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-edge bg-panel/50 px-4 backdrop-blur">
           <button
             onClick={() => setSidebarOpen((s) => !s)}
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-edge/50 hover:text-slate-200"
+            className="rounded-lg p-2 text-ink-400 transition hover:bg-edge/50 hover:text-ink-200"
             aria-label="Toggle sidebar"
           >
             ☰
@@ -747,7 +896,7 @@ export default function Home() {
 
           <div className="flex items-center gap-2">
             <JarvisOrb size={34} busy={busy} />
-            <span className="font-semibold tracking-wide text-slate-100">
+            <span className="font-semibold tracking-wide text-ink-100">
               JARVIS
             </span>
           </div>
@@ -756,7 +905,7 @@ export default function Home() {
             <span
               className={`h-2 w-2 rounded-full ${statusColor} ${busy ? "animate-pulse-soft" : ""}`}
             />
-            <span className="font-mono text-[10px] tracking-widest text-slate-400">
+            <span className="font-mono text-[10px] tracking-widest text-ink-400">
               {statusText}
             </span>
           </div>
@@ -773,26 +922,28 @@ export default function Home() {
             className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition ${
               voiceOn
                 ? "border-arc/40 bg-arc/10 text-arc-bright hover:bg-arc/20"
-                : "border-edge text-slate-500 hover:text-slate-300"
+                : "border-edge text-ink-500 hover:text-ink-300"
             }`}
           >
             {voiceOn ? "🔊" : "🔇"}
           </button>
 
-          <button
-            onClick={signOut}
-            title="Sign out (or say “log out”)"
-            className="flex items-center gap-1.5 rounded-full border border-edge px-3 py-1.5 text-xs text-slate-500 transition hover:border-red-500/40 hover:text-red-400"
-          >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M12 3v8" />
-              <path d="M17.5 6.5a7 7 0 1 1-11 0" />
-            </svg>
-            <span className="hidden sm:inline">Sign out</span>
-          </button>
-
-          <div className="hidden rounded-full border border-edge px-3 py-1.5 text-xs text-slate-500 md:block">
-            Phase 4 · Voice OS
+          <div className="hidden items-center gap-1.5 rounded-full border border-edge bg-panel/40 px-3 py-1.5 md:flex">
+            <span className="text-xs" aria-hidden="true">🎨</span>
+            <select
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as ThemeId)}
+              aria-label="Change theme"
+              title="Change theme"
+              className="cursor-pointer bg-transparent text-xs text-ink-400 outline-none [&>option]:bg-panel [&>option]:text-ink-200"
+            >
+              {THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                  {t.animated ? " ✦" : ""}
+                </option>
+              ))}
+            </select>
           </div>
         </header>
 
@@ -804,15 +955,46 @@ export default function Home() {
           split={split}
         />
 
-        <MessageInput onSend={send} onVoiceSend={sendVoiceLine} busy={busy} voiceOn={voiceOn} uploading={uploading} />
+        <MessageInput
+          onSend={send}
+          onVoiceSend={sendVoiceLine}
+          onPickFiles={openFilePicker}
+          onPickFolder={openFolderPicker}
+          onOpenLibrary={() => setKbOpen(true)}
+          busy={busy}
+          voiceOn={voiceOn}
+          uploading={uploading}
+          uploadError={uploadError}
+          onDismissUploadError={() => setUploadError("")}
+          language={settings.language}
+        />
 
-        {/* JARVIS's file picker — opens ONLY when JARVIS says so */}
+        {/* File picker — opened from the ＋ menu or "choose files" */}
         <input
           id="jarvis-file-picker"
           type="file"
           multiple
-          accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.log"
+          accept={UPLOAD_ACCEPT}
           className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? [])
+            e.target.value = ""
+            if (files.length > 0) void uploadFiles(files)
+            else filesPromptRef.current = 0
+          }}
+        />
+
+        {/* Folder picker — same 10-file / 4 MB batch limits apply */}
+        <input
+          id="jarvis-folder-picker"
+          type="file"
+          multiple
+          className="hidden"
+          ref={(el) => {
+            if (!el) return
+            el.setAttribute("webkitdirectory", "")
+            el.setAttribute("directory", "")
+          }}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? [])
             e.target.value = ""
@@ -828,6 +1010,13 @@ export default function Home() {
         uploading={uploading}
         count={docCount}
         onCountChange={setDocCount}
+      />
+
+      <SettingsPanel
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onChange={setSettings}
       />
     </main>
   )

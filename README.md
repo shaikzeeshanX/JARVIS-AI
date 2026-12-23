@@ -10,8 +10,10 @@
 JARVIS is now a **voice-first, Linux-style interface**: use the **＋** menu in
 the chat bar to upload documents or open the knowledge base, the **☰** sidebar
 for About, theme, settings, history and confirmed sign-out, or simply *tell*
-JARVIS what to do — it speaks every reply. The desktop view is split 50/50
-between the chat/composer and an enlarged JARVIS voice interface.
+JARVIS what to do — it speaks every reply. A fresh chat opens on the enlarged
+voice interface only; after the first message the desktop view splits 50/50
+between chat and the bigger voice interface, with the chat bar centered across
+both.
 
 | Voice command | What JARVIS does |
 | --- | --- |
@@ -36,7 +38,8 @@ between the chat/composer and an enlarged JARVIS voice interface.
 | Settings — assistant language, voice selection, output volume | ✅ |
 | Themes — Dark, Light + animated Aurora / Neon / Matrix backdrops (sidebar Theme button) | ✅ |
 | About JARVIS panel — usage guide, uploads, voice, limits, themes and founder SHAIK ZEESAHN (2026) | ✅ |
-| 50/50 chat + enlarged voice interface split on desktop | ✅ |
+| Voice-only landing screen → 50/50 chat + bigger voice interface split after first message | ✅ |
+| Chat bar centered across the combined chat + voice view | ✅ |
 | Sidebar bottom controls (About, Theme, Sign out with confirmation, Settings) | ✅ |
 
 **Roadmap:** Phase 5 — Supabase accounts, cloud sync, deploy to jarvis.adreesumer.com, mobile + desktop.

@@ -99,6 +99,72 @@ export function sessionFromRequest(req: NextRequest): Session | null {
   return verifySession(req.cookies.get(SESSION_COOKIE)?.value)
 }
 
+// ─── One-click email sign-in links ───────────────────────────────────────────
+
+export const EMAIL_LOGIN_TTL_SECONDS = 60 * 60 * 24 * 3 // 3 days
+
+interface EmailLoginPayload {
+  u: string
+  e: string
+  iat: number
+  exp: number
+  p: "email_login"
+}
+
+function emailLoginHmac(data: string): string {
+  return createHmac("sha256", secret())
+    .update("email-login.")
+    .update(data)
+    .digest("base64url")
+}
+
+/**
+ * Create a short-lived, account-bound token embedded in notification emails.
+ * It only allows opening JARVIS directly from the email link; normal opens
+ * still require the exact password lock screen.
+ */
+export function signEmailLoginToken(
+  username: string,
+  email: string,
+  ttlSeconds = EMAIL_LOGIN_TTL_SECONDS
+): string {
+  const now = Math.floor(Date.now() / 1000)
+  const payload: EmailLoginPayload = {
+    u: username,
+    e: email,
+    iat: now,
+    exp: now + ttlSeconds,
+    p: "email_login",
+  }
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url")
+  return `${body}.${emailLoginHmac(body)}`
+}
+
+export function verifyEmailLoginToken(
+  token: string | undefined | null
+): { username: string; email: string } | null {
+  if (!token) return null
+  const dot = token.lastIndexOf(".")
+  if (dot <= 0) return null
+  const body = token.slice(0, dot)
+  const sig = token.slice(dot + 1)
+  const expected = emailLoginHmac(body)
+  const a = Buffer.from(sig)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null
+  try {
+    const payload = JSON.parse(
+      Buffer.from(body, "base64url").toString()
+    ) as EmailLoginPayload
+    if (payload.p !== "email_login") return null
+    if (typeof payload.exp !== "number" || payload.exp < Date.now() / 1000) return null
+    if (typeof payload.u !== "string" || typeof payload.e !== "string") return null
+    return { username: payload.u, email: payload.e }
+  } catch {
+    return null
+  }
+}
+
 export function attachSession(res: NextResponse, token: string) {
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,

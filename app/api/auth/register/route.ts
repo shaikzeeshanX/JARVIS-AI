@@ -6,6 +6,7 @@ import {
   signSession,
   validators,
 } from "@/lib/auth"
+import { sendFeatureNotificationEmail } from "@/lib/mail"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -45,6 +46,11 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     )
     attachSession(res, token)
+    // Notify the user's Gmail; failures never block account creation.
+    await sendFeatureNotificationEmail({
+      username: user.username,
+      email: user.email,
+    })
     return res
   } catch (e: any) {
     if (e?.code === "user_exists") {

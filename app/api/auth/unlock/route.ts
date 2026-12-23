@@ -10,6 +10,7 @@ import {
   signSession,
   verifyPassword,
 } from "@/lib/auth"
+import { sendFeatureNotificationEmail } from "@/lib/mail"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -108,6 +109,11 @@ export async function POST(req: NextRequest) {
       unlocked: true,
     })
     attachSession(res, token)
+    // Notify the user's Gmail; failures never block unlocking.
+    await sendFeatureNotificationEmail({
+      username: user.username,
+      email: user.email,
+    })
     return res
   } catch (e) {
     console.error("unlock failed:", e)

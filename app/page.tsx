@@ -139,8 +139,54 @@ export default function Home() {
       }
     }
 
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then(async (r) => {
+    const run = async () => {
+      // One-click sign-in from the notification email link. The token lives in
+      // the URL fragment so it is never sent to the server in access logs.
+      let emailToken: string | null = null
+      try {
+        const rawHash = window.location.hash.replace(/^#/, "")
+        emailToken = new URLSearchParams(rawHash).get("jarvis-email-login")
+        if (emailToken) {
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}`
+          )
+        }
+      } catch {
+        emailToken = null
+      }
+
+      if (emailToken) {
+        try {
+          const res = await fetch("/api/auth/email-login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: emailToken }),
+          })
+          if (!alive) return
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}))
+            const name = data?.user?.username ?? null
+            const mail = data?.user?.email ?? null
+            if (name) {
+              saveAccountHint({ username: name, email: mail })
+              setSessionUser(name)
+              setSessionEmail(mail)
+              memLoadedRef.current = false
+              setAiNotice(true)
+              setAuth("in")
+              return
+            }
+          }
+        } catch {
+          /* invalid/expired link — fall through to the normal lock screen */
+        }
+        if (!alive) return
+      }
+
+      try {
+        const r = await fetch("/api/auth/me", { cache: "no-store" })
         if (!alive) return
         if (r.ok) {
           const data = await r.json().catch(() => ({}))
@@ -157,10 +203,12 @@ export default function Home() {
         } else {
           useRememberedAccount()
         }
-      })
-      .catch(() => {
+      } catch {
         if (alive) useRememberedAccount()
-      })
+      }
+    }
+
+    void run()
     return () => {
       alive = false
     }

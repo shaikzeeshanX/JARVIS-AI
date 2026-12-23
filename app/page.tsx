@@ -9,7 +9,7 @@ import KnowledgePanel from "@/components/KnowledgePanel"
 import SettingsPanel from "@/components/SettingsPanel"
 import AboutPanel from "@/components/AboutPanel"
 import LoginTerminal from "@/components/LoginTerminal"
-import AccountAvatar from "@/components/AccountAvatar"
+import AccountPopover from "@/components/AccountPopover"
 import type { Conversation, DocExcerpt, Message, Source } from "@/lib/types"
 import {
   loadConversations,
@@ -96,6 +96,11 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [aboutOpen, setAboutOpen] = React.useState(false)
   const [signOutOpen, setSignOutOpen] = React.useState(false)
+  const [switchOpen, setSwitchOpen] = React.useState(false)
+  const [terminalOpen, setTerminalOpen] = React.useState(false)
+  const [terminalHint, setTerminalHint] = React.useState<
+    "terminal" | "add" | "switch"
+  >("terminal")
   const [chatOpen, setChatOpen] = React.useState(true)
   const [settings, setSettings] = React.useState<JarvisSettings>(DEFAULT_SETTINGS)
   const [settingsLoaded, setSettingsLoaded] = React.useState(false)
@@ -108,16 +113,84 @@ export default function Home() {
   const [sessionUser, setSessionUser] = React.useState<string | null>(null)
   const [sessionEmail, setSessionEmail] = React.useState<string | null>(null)
   const [aiNotice, setAiNotice] = React.useState(false)
+  const [memReady, setMemReady] = React.useState(false)
   // Presence layout by default: JARVIS's cube keeps the right side of the
   // screen during a typed conversation too, not only when you speak.
   const [split, setSplit] = React.useState(true)
   // True while the voice layer is reading a reply aloud.
   const speaking = useSpeakingState()
   const loadedRef = React.useRef(false)
+  const sessionUserRef = React.useRef<string | null>(null)
+  sessionUserRef.current = sessionUser
+  const memLoadedRef = React.useRef(false)
+  // Abort machinery
+  const abortRef = React.useRef(false)
+  const stopRequestedRef = React.useRef(false)
+  // Set while JARVIS's file picker is open; next upload = picker flow.
+  const filesPromptRef = React.useRef(0)
+  const activeIdRef = React.useRef<string | null>(null)
+  activeIdRef.current = activeId
 
   // ── One-time clean slate: wipe old device data so JARVIS starts fresh ──
   React.useEffect(() => {
     runCleanSlateOnce()
+  }, [])
+
+  /**
+   * Shared post-auth handoff for lock/gate, email link and terminal account
+   * switching. Switching to a different account keeps the device account list
+   * (+ settings/theme) but wipes the previous user's chats/documents first.
+   */
+  const enterSignedInAccount = React.useCallback((user?: AccountHint | null) => {
+    const storeHint = loadAccountHint()
+    const previousName = sessionUserRef.current ?? storeHint?.username ?? null
+    const target: AccountHint | null =
+      user ??
+      (storeHint?.username
+        ? storeHint
+        : previousName
+          ? { username: previousName, email: storeHint?.email }
+          : null)
+    if (!target?.username) {
+      setTerminalOpen(false)
+      return
+    }
+
+    const changing =
+      !!previousName &&
+      previousName.toLowerCase() !== target.username.toLowerCase()
+    if (changing) {
+      // Make sure the previous account is remembered for /switch before the
+      // old local workspace is cleared.
+      if (storeHint?.username) saveAccountHint(storeHint)
+      clearLocalUserData({ keepAccounts: true })
+      const fresh = newConversation()
+      setConversations([fresh])
+      setActiveId(fresh.id)
+      activeIdRef.current = fresh.id
+      setChatOpen(true)
+      setKbOpen(false)
+      setSettingsOpen(false)
+      setAboutOpen(false)
+      setUploadError("")
+      filesPromptRef.current = 0
+      setDocCount(0)
+      setBusy(false)
+      // Cancel any stream still running for the previous account.
+      abortRef.current = true
+      stopRequestedRef.current = true
+      stopSpeaking()
+    }
+
+    saveAccountHint(target)
+    setSessionUser(target.username)
+    setSessionEmail(target.email ?? storeHint?.email ?? null)
+    memLoadedRef.current = false
+    setMemReady(false)
+    setAiNotice(true)
+    setTerminalOpen(false)
+    setSwitchOpen(false)
+    setAuth("in")
   }, [])
 
   // ── Session check — the server owns authentication ─────────
@@ -170,12 +243,7 @@ export default function Home() {
             const name = data?.user?.username ?? null
             const mail = data?.user?.email ?? null
             if (name) {
-              saveAccountHint({ username: name, email: mail })
-              setSessionUser(name)
-              setSessionEmail(mail)
-              memLoadedRef.current = false
-              setAiNotice(true)
-              setAuth("in")
+              enterSignedInAccount({ username: name, email: mail ?? undefined })
               return
             }
           }
@@ -212,7 +280,7 @@ export default function Home() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [enterSignedInAccount])
 
   // Show a brief JARVIS AI sign-in notification after unlocking.
   React.useEffect(() => {
@@ -230,9 +298,16 @@ export default function Home() {
     setSettingsOpen(false)
     setAboutOpen(false)
     setSignOutOpen(false)
+    setSwitchOpen(false)
+    setTerminalOpen(false)
     setChatOpen(true)
     setAiNotice(false)
     setUploadError("")
+    setMemReady(false)
+    memLoadedRef.current = false
+    abortRef.current = true
+    stopRequestedRef.current = true
+    setBusy(false)
     void fetch("/api/auth/logout", { method: "POST" })
       .catch(() => {})
       .finally(() => {
@@ -240,19 +315,12 @@ export default function Home() {
         const fresh = newConversation()
         setConversations([fresh])
         setActiveId(fresh.id)
+        activeIdRef.current = fresh.id
         setSessionUser(null)
         setSessionEmail(null)
         setAuth("gate")
       })
   }, [])
-
-  // Abort machinery
-  const abortRef = React.useRef(false)
-  const stopRequestedRef = React.useRef(false)
-  // Set while JARVIS's file picker is open; next upload = picker flow.
-  const filesPromptRef = React.useRef(0)
-  const activeIdRef = React.useRef<string | null>(null)
-  activeIdRef.current = activeId
 
   const openFilePicker = React.useCallback(() => {
     filesPromptRef.current = Date.now()
@@ -303,15 +371,18 @@ export default function Home() {
     applyTheme(theme)
   }, [theme, themeLoaded])
 
-  // Close the sign-out confirmation with Escape.
+  // Close sign-out / switch confirmations with Escape.
   React.useEffect(() => {
-    if (!signOutOpen) return
+    if (!signOutOpen && !switchOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSignOutOpen(false)
+      if (e.key === "Escape") {
+        setSignOutOpen(false)
+        setSwitchOpen(false)
+      }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [signOutOpen])
+  }, [signOutOpen, switchOpen])
 
   // ── Restore history on first paint ─────────────────────────
   React.useEffect(() => {
@@ -332,8 +403,7 @@ export default function Home() {
     if (loadedRef.current) saveConversations(conversations)
   }, [conversations])
 
-  // ── Per-user server memory: pull after unlock, push debounced ──
-  const memLoadedRef = React.useRef(false)
+  // ── Per-user server memory: pull after unlock/switch, push debounced ──
   React.useEffect(() => {
     if (auth !== "in" || memLoadedRef.current) return
     memLoadedRef.current = true
@@ -356,17 +426,24 @@ export default function Home() {
           )
           return merged
         })
-        setActiveId((current) => current ?? remote[0].id)
+        setActiveId((current) =>
+          current && remote.some((r) => r.id === current)
+            ? current
+            : remote[0].id
+        )
       })
       .catch(() => {})
+      .finally(() => {
+        if (alive) setMemReady(true)
+      })
     return () => {
       alive = false
     }
-  }, [auth])
+  }, [auth, sessionUser])
 
   const memTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   React.useEffect(() => {
-    if (auth !== "in" || !loadedRef.current) return
+    if (auth !== "in" || !loadedRef.current || !memReady) return
     if (memTimerRef.current) clearTimeout(memTimerRef.current)
     memTimerRef.current = setTimeout(() => {
       void fetch("/api/memory", {
@@ -378,7 +455,7 @@ export default function Home() {
     return () => {
       if (memTimerRef.current) clearTimeout(memTimerRef.current)
     }
-  }, [conversations, auth])
+  }, [conversations, auth, memReady])
 
   const active = conversations.find((c) => c.id === activeId) ?? null
 
@@ -541,6 +618,26 @@ export default function Home() {
 
   // ── The main send path ─────────────────────────────────────
   const send = async (text: string) => {
+    // 0) `open ~terminal` in chat opens the account terminal overlay.
+    const terminalCmd = text
+      .trim()
+      .replace(/^\/+|\/+$/g, "")
+      .replace(/~/g, "")
+      .replace(/\s+/g, " ")
+      .toLowerCase()
+    if (
+      terminalCmd === "open terminal" ||
+      terminalCmd === "open the terminal" ||
+      terminalCmd === "open terminal page" ||
+      terminalCmd === "terminal"
+    ) {
+      stopSpeaking()
+      setSidebarOpen(false)
+      setTerminalHint("terminal")
+      setTerminalOpen(true)
+      return
+    }
+
     // 1) Local command? Checked FIRST so "stop"/"quit" work mid-stream.
     const intent = detectCommand(text)
     if (intent) {
@@ -933,16 +1030,23 @@ export default function Home() {
       <LoginTerminal
         mode={auth}
         username={sessionUser ?? undefined}
-        onAuth={(user?: AccountHint) => {
-          if (user) {
-            saveAccountHint(user)
-            setSessionUser(user.username)
-            setSessionEmail(user.email ?? loadAccountHint()?.email ?? null)
-          }
-          memLoadedRef.current = false
-          setAiNotice(true)
-          setAuth("in")
-        }}
+        email={sessionEmail}
+        onAuth={enterSignedInAccount}
+        onSwitchAccount={signOut}
+      />
+    )
+  }
+
+  // ── In-app account terminal (open ~terminal / add / switch) ──
+  if (terminalOpen) {
+    return (
+      <LoginTerminal
+        mode="gate"
+        username={sessionUser ?? undefined}
+        email={sessionEmail}
+        startHint={terminalHint}
+        onAuth={enterSignedInAccount}
+        onBack={() => setTerminalOpen(false)}
         onSwitchAccount={signOut}
       />
     )
@@ -998,7 +1102,7 @@ export default function Home() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar ─────────────────────────────────────── */}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-edge bg-panel/50 px-4 backdrop-blur">
+        <header className="relative z-40 flex h-14 shrink-0 items-center gap-3 border-b border-edge bg-panel/50 px-4 backdrop-blur">
           <button
             onClick={() => setSidebarOpen((s) => !s)}
             className="rounded-lg p-2 text-ink-400 transition hover:bg-edge/50 hover:text-ink-200"
@@ -1025,31 +1129,18 @@ export default function Home() {
 
           <div className="flex-1" />
 
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            title={
-              sessionEmail
-                ? `Signed in as ${sessionUser ?? "your account"} · ${sessionEmail}`
-                : "Open signed-in account"
-            }
-            className="flex items-center gap-2 rounded-full border border-edge bg-void/50 py-1 pl-2.5 pr-1 text-left transition hover:border-arc/40 hover:bg-edge/40"
-          >
-            <span className="hidden min-w-0 text-right sm:block">
-              <span className="block max-w-[150px] truncate text-[11px] font-medium leading-4 text-ink-200">
-                {sessionUser || "Signed in"}
-              </span>
-              <span className="block max-w-[150px] truncate text-[9px] leading-3 text-ink-500">
-                {sessionEmail || "Account"}
-              </span>
-            </span>
-            <AccountAvatar
-              username={sessionUser || "User"}
-              email={sessionEmail}
-              size={28}
-              showStatus
-            />
-          </button>
+          <AccountPopover
+            username={sessionUser}
+            email={sessionEmail}
+            onAddAccount={() => {
+              stopSpeaking()
+              setSidebarOpen(false)
+              setTerminalHint("add")
+              setTerminalOpen(true)
+            }}
+            onSwitchAccount={() => setSwitchOpen(true)}
+            onSignOut={() => setSignOutOpen(true)}
+          />
 
           <button
             onClick={() => {
@@ -1146,6 +1237,80 @@ export default function Home() {
       />
 
       <AboutPanel open={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      {/* Switch-account confirmation — requires moving to the terminal */}
+      {switchOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            onClick={() => setSwitchOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm switch account in terminal"
+            className="relative w-full max-w-sm rounded-2xl border border-edge bg-panel p-5 shadow-2xl animate-fade-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-arc/30 bg-arc/10 text-arc-bright">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m16 3 4 4-4 4" />
+                  <path d="M20 7H7a3 3 0 0 0-3 3" />
+                  <path d="m8 21-4-4 4-4" />
+                  <path d="M4 17h13a3 3 0 0 0 3-3" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-ink-100">
+                  Allow account switch in terminal?
+                </h2>
+                <p className="mt-1.5 text-xs leading-5 text-ink-500">
+                  JARVIS will open the terminal login page. Type{" "}
+                  <span className="font-mono text-ink-300">/switch ~acc/</span>{" "}
+                  to list the other accounts saved on this device,{" "}
+                  <span className="font-mono text-ink-300">/select ~1/</span> to
+                  choose one, then{" "}
+                  <span className="font-mono text-ink-300">/password &lt;password&gt;/</span>{" "}
+                  to verify it. Type{" "}
+                  <span className="font-mono text-ink-300">/back/</span> to return
+                  to {sessionUser || "your current account"} at any time.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSwitchOpen(false)}
+                className="rounded-xl border border-edge px-4 py-2 text-xs text-ink-300 transition hover:bg-edge/40 hover:text-ink-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitchOpen(false)
+                  stopSpeaking()
+                  setSidebarOpen(false)
+                  setTerminalHint("switch")
+                  setTerminalOpen(true)
+                }}
+                className="rounded-xl bg-arc px-4 py-2 text-xs font-semibold text-void transition hover:bg-arc-bright"
+              >
+                Open terminal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sign-out confirmation — never sign out on a single click */}
       {signOutOpen && (

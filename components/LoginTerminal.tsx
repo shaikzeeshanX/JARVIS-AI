@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { saveAccountHint, type AccountHint } from "@/lib/account"
+import {
+  loadKnownAccounts,
+  saveAccountHint,
+  type AccountHint,
+} from "@/lib/account"
 
 /**
  * JARVIS secure entry — a complete Linux-style terminal.
@@ -308,6 +312,60 @@ function echoCommand(raw: string): string {
   })
 }
 
+const ACCOUNT_HELP_LINES: TermLine[] = [
+  { text: "JARVIS account terminal — available commands:", kind: "accent" },
+  { text: "  /switch ~acc/   · list other accounts saved on this device", kind: "white" },
+  { text: "  /select ~1/     · pick an account by its number", kind: "white" },
+  { text: "  /password <password>/ · verify the selected account's password", kind: "white" },
+  { text: "  /back/          · return to JARVIS without switching", kind: "white" },
+  {
+    text: "  create acc <username> password <password> gmail <gmail>",
+    kind: "white",
+  },
+  { text: "      add a new account and sign in to it", kind: "dim" },
+  { text: "  login <username|gmail> password <password>", kind: "white" },
+  { text: "      add/sign in to an existing account", kind: "dim" },
+  { text: "  help · fastfetch · clear · whoami", kind: "dim" },
+]
+
+function accountLabel(a: { username: string; email?: string | null }): string {
+  return `${a.username} <${a.email ?? "no Gmail"}>`
+}
+
+function stripCommandWrappers(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "")
+    .trim()
+}
+
+function plainCommand(raw: string): string {
+  return stripCommandWrappers(raw)
+    .toLowerCase()
+    .replace(/~/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/** Candidate password strings for the `/password <password>/` command. */
+function passwordCandidates(body: string): string[] {
+  const list: string[] = []
+  const add = (v: string) => {
+    if (v.length > 0 && !list.includes(v)) list.push(v)
+  }
+  // Trailing slash is the command terminator; also try the exact body so a
+  // password that truly ends with "/" still works.
+  if (body.endsWith("/")) add(body.slice(0, -1))
+  add(body)
+  if (body.startsWith("~")) {
+    const noTilde = body.slice(1)
+    if (noTilde.endsWith("/")) add(noTilde.slice(0, -1))
+    add(noTilde)
+  }
+  return list
+}
+
 const HELP_LINES: TermLine[] = [
   { text: "JARVIS terminal — suggested commands:", kind: "accent" },
   {
@@ -334,10 +392,24 @@ const HELP_LINES: TermLine[] = [
 
 /* ────────────────────────────── GATE SCREEN ────────────────────────────── */
 
-function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
+function GateScreen({
+  onAuth,
+  currentUser,
+  startHint,
+  onBack,
+}: {
+  onAuth: (user?: AccountHint) => void
+  currentUser?: { username: string; email?: string | null }
+  startHint?: "terminal" | "add" | "switch"
+  onBack?: () => void
+}) {
   const [lines, setLines] = React.useState<TermLine[]>([])
   const [value, setValue] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const [listedAccounts, setListedAccounts] = React.useState<AccountHint[]>([])
+  const [pendingAccount, setPendingAccount] = React.useState<AccountHint | null>(
+    null
+  )
   const inputRef = React.useRef<HTMLInputElement>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -377,6 +449,7 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
     }
 
     const lower = raw.trim().toLowerCase()
+    const plain = plainCommand(raw)
 
     if (lower === "clear" || lower === "cls") {
       setLines([])
@@ -384,7 +457,10 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
     }
 
     if (lower === "help" || lower === "?" || lower === "man") {
-      push({ text: "help", kind: "cmd" }, ...HELP_LINES)
+      push(
+        { text: "help", kind: "cmd" },
+        ...(currentUser ? ACCOUNT_HELP_LINES : HELP_LINES)
+      )
       return
     }
 
@@ -402,7 +478,12 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
     if (lower === "whoami") {
       push(
         { text: "whoami", kind: "cmd" },
-        { text: "guest (no active session)", kind: "white" }
+        {
+          text: currentUser
+            ? `${accountLabel(currentUser)} (signed in)`
+            : "guest (no active session)",
+          kind: "white",
+        }
       )
       return
     }
@@ -427,8 +508,10 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
       push(
         { text: raw.trim(), kind: "cmd" },
         {
-          text: "There is no escape. Create an account or sign in.",
-          kind: "err",
+          text: currentUser
+            ? "Type /back/ to return to JARVIS."
+            : "There is no escape. Create an account or sign in.",
+          kind: currentUser ? "warn" : "err",
         }
       )
       return
@@ -442,6 +525,182 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
           kind: "err",
         }
       )
+      return
+    }
+
+    // ── ACCOUNT TERMINAL (inside a signed-in session) ────────
+    // /back/ — return to JARVIS without changing the session
+    if (currentUser && (plain === "back" || plain === "cancel")) {
+      push(
+        { text: raw.trim(), kind: "cmd" },
+        { text: `Returning to JARVIS as ${currentUser.username}...`, kind: "accent" }
+      )
+      if (onBack) timerRef.current = setTimeout(onBack, 350)
+      return
+    }
+
+    // /switch ~acc/ — list other known accounts (username + Gmail only)
+    if (
+      plain === "switch" ||
+      plain === "switch acc" ||
+      plain === "switch account" ||
+      plain === "switch accounts"
+    ) {
+      push({ text: raw.trim(), kind: "cmd" })
+      if (!currentUser) {
+        push({
+          text: "No active session to switch from. Use login <username|gmail> password <password>.",
+          kind: "warn",
+        })
+        return
+      }
+      const others = loadKnownAccounts().filter(
+        (a) =>
+          a.username.toLowerCase() !== currentUser.username.toLowerCase() &&
+          (!currentUser.email ||
+            (a.email ?? "").toLowerCase() !== currentUser.email.toLowerCase())
+      )
+      setListedAccounts(others)
+      setPendingAccount(null)
+      if (others.length === 0) {
+        push(
+          { text: "No other accounts found on this device yet.", kind: "warn" },
+          {
+            text: "Add one with: create acc <username> password <password> gmail <email>",
+            kind: "dim",
+          },
+          { text: "Type /back/ to return to JARVIS.", kind: "dim" }
+        )
+        return
+      }
+      push(
+        { text: "Other existing accounts on this device:", kind: "accent" },
+        ...others.map(
+          (a, i): TermLine => ({
+            text: `  ${i + 1}. ${a.username}  <${a.email ?? "no Gmail"}>`,
+            kind: "white",
+          })
+        ),
+        {
+          text: "Type /select ~1/ with the account number shown above.",
+          kind: "dim",
+        }
+      )
+      return
+    }
+
+    // /select ~1/ — choose an account by number
+    const selectMatch = currentUser
+      ? stripCommandWrappers(raw).match(/^select[ \t]+~?(\d+)$/i)
+      : null
+    if (selectMatch) {
+      push({ text: raw.trim(), kind: "cmd" })
+      const n = Number(selectMatch[1])
+      if (listedAccounts.length === 0) {
+        push({
+          text: "No account list yet. Type /switch ~acc/ first.",
+          kind: "warn",
+        })
+        return
+      }
+      if (!Number.isInteger(n) || n < 1 || n > listedAccounts.length) {
+        push({
+          text: `Invalid account number. Choose 1–${listedAccounts.length} from the list above.`,
+          kind: "err",
+        })
+        return
+      }
+      const chosen = listedAccounts[n - 1]
+      setPendingAccount(chosen)
+      push(
+        { text: `Selected account ${n}: ${accountLabel(chosen)}`, kind: "success" },
+        {
+          text: "Now enter its exact password with: /password <password>/",
+          kind: "accent",
+        },
+        {
+          text: "Type /back/ if you do not want to switch and want to return to JARVIS.",
+          kind: "dim",
+        }
+      )
+      return
+    }
+
+    // /password <password>/ — verify the selected account
+    if (currentUser && /^\s*\/?password(?:[ \t]|$)/i.test(raw)) {
+      const pwMatch = raw.match(/^\s*\/?password[ \t]([\s\S]*)$/i)
+      const body = pwMatch ? pwMatch[1] : ""
+      const candidates = passwordCandidates(body)
+      push(
+        {
+          text: `/password ${maskSecret(candidates[0] ?? " ")}`,
+          kind: "cmd",
+        }
+      )
+      if (!pendingAccount) {
+        push({
+          text: "No account selected. Type /switch ~acc/ then /select ~1/ first.",
+          kind: "warn",
+        })
+        return
+      }
+      if (!candidates.length) {
+        push({
+          text: "Usage: /password <password>/  (choose an account with /select ~1/ first)",
+          kind: "warn",
+        })
+        return
+      }
+
+      setBusy(true)
+      try {
+        const res = await fetch("/api/auth/switch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: pendingAccount.username,
+            password: candidates[0],
+            passwords: candidates,
+          }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) {
+          const user: AccountHint = {
+            username: data?.user?.username ?? pendingAccount.username,
+            email: data?.user?.email ?? pendingAccount.email ?? undefined,
+          }
+          saveAccountHint(user)
+          push(
+            {
+              text: `Authentication successful. Switching to ${accountLabel(user)}...`,
+              kind: "success",
+            },
+            { text: "Loading your JARVIS workspace...", kind: "accent" }
+          )
+          timerRef.current = setTimeout(() => onAuth(user), 850)
+          return
+        }
+        const message =
+          typeof data.error === "string"
+            ? data.error
+            : "Access denied. Incorrect password."
+        push({ text: message, kind: "err" })
+        if (typeof data.attemptsLeft === "number" && data.attemptsLeft > 0) {
+          push({
+            text: `${data.attemptsLeft} attempt${
+              data.attemptsLeft === 1 ? "" : "s"
+            } left before a temporary lock.`,
+            kind: "dim",
+          })
+        }
+        setBusy(false)
+      } catch {
+        push({
+          text: "Cannot reach the authentication server. Try again.",
+          kind: "err",
+        })
+        setBusy(false)
+      }
       return
     }
 
@@ -578,44 +837,121 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
     )
   }
 
+  const promptUser = currentUser ? currentUser.username : "jarvis"
+  const promptHost = currentUser ? "jarvis" : "setup"
+
   return (
     <TerminalFrame
-      title="jarvis@setup: ~"
-      footer={busy ? "working…" : "secure channel ready"}
+      title={
+        currentUser
+          ? `${currentUser.username}@jarvis: ~/accounts`
+          : "jarvis@setup: ~"
+      }
+      footer={
+        busy
+          ? "working…"
+          : currentUser
+            ? "account terminal — session active"
+            : "secure channel ready"
+      }
       busy={busy}
       screenRef={scrollRef}
       onScreenClick={() => inputRef.current?.focus()}
     >
-      <JarvisFastfetch status="AWAITING ACCOUNT" />
+      <JarvisFastfetch
+        status={
+          currentUser
+            ? startHint === "switch"
+              ? "SWITCH ACCOUNT · SECURE"
+              : "ACCOUNT LINKED · SECURE"
+            : "AWAITING ACCOUNT"
+        }
+      />
 
       {/* Boot / intro */}
-      <div className="mb-3 space-y-0.5">
-        <div className="text-[15px] font-bold tracking-wide text-[#4a9eff]">
-          JARVIS OS [Version 0.5.0] — secure account gateway
+      {currentUser ? (
+        <div className="mb-3 space-y-0.5">
+          <div className="text-[15px] font-bold tracking-wide text-[#4a9eff]">
+            JARVIS OS [Version 0.5.0] — account terminal
+          </div>
+          <div className="text-slate-300">
+            Signed in as <span className="text-white">{currentUser.username}</span>{" "}
+            &lt;{currentUser.email ?? "no Gmail"}&gt;.
+          </div>
+          <div className="text-slate-500">
+            {startHint === "switch"
+              ? "Type /switch ~acc/ to list other accounts, choose one with /select ~1/, then verify with /password <password>/."
+              : startHint === "add"
+                ? "Add another account below with create acc ... or login ... ."
+                : "Switch accounts with /switch ~acc/ or add another account with create acc ... ."}
+          </div>
         </div>
-        <div className="text-slate-300">No active session on this device.</div>
-        <div className="text-slate-500">
-          Fresh start: create an account below to begin.
+      ) : (
+        <div className="mb-3 space-y-0.5">
+          <div className="text-[15px] font-bold tracking-wide text-[#4a9eff]">
+            JARVIS OS [Version 0.5.0] — secure account gateway
+          </div>
+          <div className="text-slate-300">No active session on this device.</div>
+          <div className="text-slate-500">
+            Fresh start: create an account below to begin.
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Suggested commands */}
       <div className="mb-4 space-y-0.5 rounded-sm border border-[#4a9eff]/25 bg-[#4a9eff]/[0.04] px-3 py-2 text-[12px] leading-5">
         <div className="text-slate-500">Suggested commands — type and press ENTER:</div>
-        <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
-          create acc{" "}
-          <span className="text-slate-400">&lt;username&gt;</span> password{" "}
-          <span className="text-slate-400">&lt;your-password&gt;</span> gmail{" "}
-          <span className="text-slate-400">&lt;you@gmail.com&gt;</span>
-        </div>
-        <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
-          login{" "}
-          <span className="text-slate-400">&lt;username|gmail&gt;</span> password{" "}
-          <span className="text-slate-400">&lt;your-password&gt;</span>
-        </div>
-        <div className="text-slate-600">
-          help · fastfetch · clear · whoami
-        </div>
+        {currentUser ? (
+          <>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              /switch ~acc/{" "}
+              <span className="text-slate-500">· list other accounts on this device</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              /select ~1/{" "}
+              <span className="text-slate-500">· choose an account number</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              /password &lt;password&gt;/{" "}
+              <span className="text-slate-500">· verify the selected account</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              /back/{" "}
+              <span className="text-slate-500">· return to JARVIS without switching</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              create acc{" "}
+              <span className="text-slate-400">&lt;username&gt;</span> password{" "}
+              <span className="text-slate-400">&lt;password&gt;</span> gmail{" "}
+              <span className="text-slate-400">&lt;you@gmail.com&gt;</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              login{" "}
+              <span className="text-slate-400">&lt;username|gmail&gt;</span> password{" "}
+              <span className="text-slate-400">&lt;password&gt;</span>
+            </div>
+            <div className="text-slate-600">
+              help · fastfetch · clear · whoami
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              create acc{" "}
+              <span className="text-slate-400">&lt;username&gt;</span> password{" "}
+              <span className="text-slate-400">&lt;your-password&gt;</span> gmail{" "}
+              <span className="text-slate-400">&lt;you@gmail.com&gt;</span>
+            </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              login{" "}
+              <span className="text-slate-400">&lt;username|gmail&gt;</span> password{" "}
+              <span className="text-slate-400">&lt;your-password&gt;</span>
+            </div>
+            <div className="text-slate-600">
+              help · fastfetch · clear · whoami
+            </div>
+          </>
+        )}
       </div>
 
       {/* Command history / output */}
@@ -627,7 +963,7 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
               l.kind ? CLASSES[l.kind] : "text-white"
             }`}
           >
-            {l.kind === "cmd" && <Prompt user="jarvis" host="setup" />}
+            {l.kind === "cmd" && <Prompt user={promptUser} host={promptHost} />}
             {l.text}
           </div>
         ))}
@@ -635,7 +971,7 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
 
       {/* Live prompt */}
       <form onSubmit={submit} className="mt-1 flex items-center gap-0">
-        <Prompt user="jarvis" host="setup" />
+        <Prompt user={promptUser} host={promptHost} />
         <input
           ref={inputRef}
           value={value}
@@ -647,7 +983,13 @@ function GateScreen({ onAuth }: { onAuth: (user?: AccountHint) => void }) {
           autoCorrect="off"
           autoComplete="off"
           aria-label="JARVIS terminal command"
-          placeholder={busy ? "working…" : ""}
+          placeholder={
+            busy
+              ? "working…"
+              : currentUser
+                ? "type a command like /switch ~acc/"
+                : ""
+          }
           className="min-w-0 flex-1 border-none bg-transparent font-mono text-[13px] text-white caret-orange-400 outline-none placeholder:text-slate-600 disabled:opacity-50 sm:text-[13.5px]"
         />
       </form>
@@ -850,14 +1192,21 @@ function LockScreen({
 export default function LoginTerminal({
   mode,
   username,
+  email,
   onAuth,
   onSwitchAccount,
+  onBack,
+  startHint,
 }: {
   mode: Mode
   /** Known account name for the lock prompt (session cookie or device hint). */
   username?: string
+  email?: string | null
   onAuth: (user?: AccountHint) => void
   onSwitchAccount?: () => void
+  /** Account-terminal context: /back/ returns to the signed-in app. */
+  onBack?: () => void
+  startHint?: "terminal" | "add" | "switch"
 }) {
   if (mode === "lock" && username) {
     return (
@@ -873,5 +1222,14 @@ export default function LoginTerminal({
       />
     )
   }
-  return <GateScreen onAuth={onAuth} />
+  return (
+    <GateScreen
+      onAuth={onAuth}
+      currentUser={
+        username ? { username, email: email ?? null } : undefined
+      }
+      startHint={startHint}
+      onBack={onBack}
+    />
+  )
 }

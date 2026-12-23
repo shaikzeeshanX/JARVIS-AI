@@ -225,13 +225,13 @@ function TerminalFrame({
         </div>
       </div>
 
-      {/* Full-screen terminal canvas */}
+      {/* Full-screen terminal canvas — left aligned, full width */}
       <div
         ref={screenRef}
         onClick={onScreenClick}
-        className="flex-1 overflow-y-auto px-5 py-5 font-mono text-[13px] leading-6 sm:px-8 sm:py-6 sm:text-[13.5px] lg:px-12 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-orange-900/70"
+        className="flex-1 overflow-y-auto px-5 py-5 font-mono text-[13px] leading-6 sm:px-6 sm:py-6 sm:text-[13.5px] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-orange-900/70"
       >
-        <div className="mx-auto w-full max-w-6xl">{children}</div>
+        <div className="w-full">{children}</div>
       </div>
 
       {/* Full-width status bar */}

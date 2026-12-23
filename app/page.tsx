@@ -9,6 +9,7 @@ import KnowledgePanel from "@/components/KnowledgePanel"
 import SettingsPanel from "@/components/SettingsPanel"
 import AboutPanel from "@/components/AboutPanel"
 import LoginTerminal from "@/components/LoginTerminal"
+import AccountAvatar from "@/components/AccountAvatar"
 import type { Conversation, DocExcerpt, Message, Source } from "@/lib/types"
 import {
   loadConversations,
@@ -105,6 +106,8 @@ export default function Home() {
   const [docCount, setDocCount] = React.useState(0)
   const [auth, setAuth] = React.useState<"loading" | "gate" | "lock" | "in">("loading")
   const [sessionUser, setSessionUser] = React.useState<string | null>(null)
+  const [sessionEmail, setSessionEmail] = React.useState<string | null>(null)
+  const [aiNotice, setAiNotice] = React.useState(false)
   // Presence layout by default: JARVIS's cube keeps the right side of the
   // screen during a typed conversation too, not only when you speak.
   const [split, setSplit] = React.useState(true)
@@ -129,6 +132,7 @@ export default function Home() {
       const hint = loadAccountHint()
       if (hint) {
         setSessionUser(hint.username)
+        setSessionEmail(hint.email ?? null)
         setAuth("lock")
       } else {
         setAuth("gate")
@@ -141,9 +145,11 @@ export default function Home() {
         if (r.ok) {
           const data = await r.json().catch(() => ({}))
           const name = data?.user?.username ?? null
+          const mail = data?.user?.email ?? null
           if (name) {
-            saveAccountHint({ username: name, email: data?.user?.email })
+            saveAccountHint({ username: name, email: mail })
             setSessionUser(name)
+            setSessionEmail(mail)
             setAuth("lock")
           } else {
             useRememberedAccount()
@@ -160,6 +166,13 @@ export default function Home() {
     }
   }, [])
 
+  // Show a brief JARVIS AI sign-in notification after unlocking.
+  React.useEffect(() => {
+    if (auth !== "in" || !aiNotice) return
+    const timer = window.setTimeout(() => setAiNotice(false), 6000)
+    return () => window.clearTimeout(timer)
+  }, [auth, aiNotice])
+
   /** Sign out + wipe this device's local user data, back to the fresh gate. */
   const signOut = React.useCallback(() => {
     stopSpeaking()
@@ -170,6 +183,7 @@ export default function Home() {
     setAboutOpen(false)
     setSignOutOpen(false)
     setChatOpen(true)
+    setAiNotice(false)
     setUploadError("")
     void fetch("/api/auth/logout", { method: "POST" })
       .catch(() => {})
@@ -179,6 +193,7 @@ export default function Home() {
         setConversations([fresh])
         setActiveId(fresh.id)
         setSessionUser(null)
+        setSessionEmail(null)
         setAuth("gate")
       })
   }, [])
@@ -874,8 +889,10 @@ export default function Home() {
           if (user) {
             saveAccountHint(user)
             setSessionUser(user.username)
+            setSessionEmail(user.email ?? loadAccountHint()?.email ?? null)
           }
           memLoadedRef.current = false
+          setAiNotice(true)
           setAuth("in")
         }}
         onSwitchAccount={signOut}
@@ -887,6 +904,32 @@ export default function Home() {
     <main className="relative isolate flex h-screen overflow-hidden">
       {/* Theme backdrop (animated for Aurora / Neon / Matrix) */}
       <div className="jarvis-backdrop pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+
+      {/* Brief JARVIS AI sign-in notification */}
+      {aiNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed right-4 top-16 z-[80] w-[min(22rem,calc(100vw-2rem))] animate-fade-up"
+        >
+          <div className="flex items-start gap-2.5 rounded-xl border border-arc/30 bg-panel/95 px-3.5 py-2.5 shadow-2xl backdrop-blur">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-arc/30 bg-arc/10 text-xs text-arc-bright">
+              ✦
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-arc-bright">
+                JARVIS AI · Notification
+              </p>
+              <p className="mt-0.5 truncate text-xs text-ink-200">
+                Signed in as {sessionUser || "your account"}
+              </p>
+              <p className="mt-0.5 truncate text-[10px] text-ink-500">
+                {sessionEmail || "Ready to help"}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Sidebar
         conversations={conversations}
@@ -901,6 +944,8 @@ export default function Home() {
         collapsed={!sidebarOpen}
         theme={theme}
         onThemeChange={setTheme}
+        username={sessionUser}
+        email={sessionEmail}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -931,6 +976,32 @@ export default function Home() {
           </div>
 
           <div className="flex-1" />
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            title={
+              sessionEmail
+                ? `Signed in as ${sessionUser ?? "your account"} · ${sessionEmail}`
+                : "Open signed-in account"
+            }
+            className="flex items-center gap-2 rounded-full border border-edge bg-void/50 py-1 pl-2.5 pr-1 text-left transition hover:border-arc/40 hover:bg-edge/40"
+          >
+            <span className="hidden min-w-0 text-right sm:block">
+              <span className="block max-w-[150px] truncate text-[11px] font-medium leading-4 text-ink-200">
+                {sessionUser || "Signed in"}
+              </span>
+              <span className="block max-w-[150px] truncate text-[9px] leading-3 text-ink-500">
+                {sessionEmail || "Account"}
+              </span>
+            </span>
+            <AccountAvatar
+              username={sessionUser || "User"}
+              email={sessionEmail}
+              size={28}
+              showStatus
+            />
+          </button>
 
           <button
             onClick={() => {

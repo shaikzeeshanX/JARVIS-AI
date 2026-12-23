@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Conversation } from "@/lib/types"
 import { THEMES, type ThemeId } from "@/lib/theme"
+import AccountAvatar from "@/components/AccountAvatar"
 
 function timeAgo(ts: number): string {
   const s = Math.floor((Date.now() - ts) / 1000)
@@ -43,6 +44,8 @@ export default function Sidebar({
   collapsed,
   theme,
   onThemeChange,
+  username,
+  email,
 }: {
   conversations: Conversation[]
   activeId: string | null
@@ -56,6 +59,8 @@ export default function Sidebar({
   collapsed: boolean
   theme: ThemeId
   onThemeChange: (theme: ThemeId) => void
+  username?: string | null
+  email?: string | null
 }) {
   const [query, setQuery] = React.useState("")
   const [themeOpen, setThemeOpen] = React.useState(false)
@@ -219,8 +224,48 @@ export default function Sidebar({
         ))}
       </nav>
 
+      {/* Signed-in account session */}
+      <div className="border-t border-edge px-2 pt-2">
+        <div
+          className="rounded-xl border border-edge bg-void/50 p-2.5 shadow-sm"
+          aria-label="Signed-in account"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-semibold text-ink-100">
+                  {username || "Signed in"}
+                </span>
+                <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
+                  Signed in
+                </span>
+              </div>
+              <p
+                className="mt-0.5 truncate text-[11px] text-ink-500"
+                title={email ?? undefined}
+              >
+                {email || "Gmail not linked"}
+              </p>
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-arc/25 bg-arc/10 px-1.5 py-1">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                <span className="truncate text-[10px] text-ink-400">
+                  <span className="font-semibold text-arc-bright">JARVIS AI</span>{" "}
+                  · Ready to help
+                </span>
+              </div>
+            </div>
+            <AccountAvatar
+              username={username || "User"}
+              email={email}
+              size={44}
+              showStatus
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Bottom navigation: About, Theme button (collapsed), Sign out, Settings */}
-      <div className="border-t border-edge p-2">
+      <div className="p-2">
         <div className="space-y-1">
           <button
             type="button"

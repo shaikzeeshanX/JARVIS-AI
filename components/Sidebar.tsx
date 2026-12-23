@@ -195,7 +195,7 @@ export default function Sidebar({
               className={`shrink-0 rounded p-1 transition ${
                 c.pinned
                   ? "text-arc-bright"
-                  : "text-ink-600 opacity-60 hover:text-arc-bright group-hover:opacity-100"
+                  : "pointer-events-none text-ink-600 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 hover:text-arc-bright focus-visible:pointer-events-auto focus-visible:opacity-100"
               }`}
             >
               <PinIcon filled={!!c.pinned} />

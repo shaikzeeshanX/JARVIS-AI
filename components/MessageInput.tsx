@@ -51,6 +51,7 @@ export default function MessageInput({
   busy,
   speaking = false,
   onListeningChange,
+  onVoiceLevel,
   voiceOn,
   uploading,
   uploadError,
@@ -76,6 +77,8 @@ export default function MessageInput({
   speaking?: boolean
   /** Notifies the shell when continuous listening turns on/off (voice UI). */
   onListeningChange?: (active: boolean) => void
+  /** Live mic level 0..1 while speaking (drives calm light-blue brightening). */
+  onVoiceLevel?: (level: number) => void
   /** Selected assistant language code, forwarded to voice transcription. */
   language?: string
 }) {
@@ -115,6 +118,9 @@ export default function MessageInput({
   speakingRef.current = speaking
   const listeningChangeRef = React.useRef(onListeningChange)
   listeningChangeRef.current = onListeningChange
+  const voiceLevelChangeRef = React.useRef(onVoiceLevel)
+  voiceLevelChangeRef.current = onVoiceLevel
+  const lastLevelSentRef = React.useRef(0)
 
   // Continuous listening: the mic stream stays open until the user turns it
   // off (or says "stop"). Each utterance is auto-sent after a short silence.
@@ -228,6 +234,21 @@ export default function MessageInput({
     return Math.sqrt(sum / data.length)
   }
 
+  /** Report normalized mic level to the shell (throttled; always sends 0). */
+  function notifyVoiceLevel(rawLevel: number) {
+    const cb = voiceLevelChangeRef.current
+    if (!cb || !mountedRef.current) return
+    const level = Math.max(0, Math.min(1, (rawLevel - 0.02) / 0.22))
+    const prev = lastLevelSentRef.current
+    if (level === 0) {
+      if (prev === 0) return
+    } else if (Math.abs(level - prev) < 0.12) {
+      return
+    }
+    lastLevelSentRef.current = level
+    cb(level)
+  }
+
   function scheduleResume(delay = 550) {
     clearResume()
     if (!listeningRef.current) return
@@ -239,6 +260,7 @@ export default function MessageInput({
 
   /** Stop the current utterance chunk; onstop decides send vs discard. */
   function finishUtterance(discard: boolean) {
+    notifyVoiceLevel(0)
     clearMonitor()
     discardChunkRef.current = discard
     const rec = recorderRef.current
@@ -271,7 +293,9 @@ export default function MessageInput({
     const now = Date.now()
     const analyser = analyserRef.current
     if (analyser) {
-      if (currentLevel() > SPEECH_LEVEL) {
+      const lvl = currentLevel()
+      notifyVoiceLevel(lvl)
+      if (lvl > SPEECH_LEVEL) {
         hasSpeechRef.current = true
         lastSoundAtRef.current = now
       }

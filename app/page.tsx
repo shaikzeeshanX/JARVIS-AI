@@ -121,6 +121,8 @@ export default function Home() {
   const speaking = useSpeakingState()
   // True while continuous mic listening is on (drives the light-blue reactor).
   const [micListening, setMicListening] = React.useState(false)
+  // Live mic level 0..1 — cube brightens to light blue only while speaking.
+  const [voiceLevel, setVoiceLevel] = React.useState(0)
   const loadedRef = React.useRef(false)
   const sessionUserRef = React.useRef<string | null>(null)
   sessionUserRef.current = sessionUser
@@ -303,6 +305,7 @@ export default function Home() {
     setSwitchOpen(false)
     setTerminalOpen(false)
     setMicListening(false)
+    setVoiceLevel(0)
     setChatOpen(true)
     setAiNotice(false)
     setUploadError("")
@@ -1115,7 +1118,7 @@ export default function Home() {
           </button>
 
           <div className="flex items-center gap-2">
-            <JarvisOrb size={34} busy={busy} speaking={speaking} listening={micListening} />
+            <JarvisOrb size={34} busy={busy} speaking={speaking} listening={micListening} voiceLevel={voiceLevel} />
             <span className="font-semibold tracking-wide text-ink-100">
               JARVIS
             </span>
@@ -1169,6 +1172,7 @@ export default function Home() {
           busy={busy}
           speaking={speaking}
           listening={micListening}
+          voiceLevel={voiceLevel}
           split={split}
           chatOpen={chatOpen}
           onCloseChat={() => setChatOpen(false)}
@@ -1182,7 +1186,11 @@ export default function Home() {
               onOpenLibrary={() => setKbOpen(true)}
               busy={busy}
               speaking={speaking}
-              onListeningChange={setMicListening}
+              onListeningChange={(active) => {
+                setMicListening(active)
+                if (!active) setVoiceLevel(0)
+              }}
+              onVoiceLevel={setVoiceLevel}
               voiceOn={voiceOn}
               uploading={uploading}
               uploadError={uploadError}

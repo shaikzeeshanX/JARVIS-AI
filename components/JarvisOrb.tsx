@@ -20,6 +20,7 @@ export default function JarvisOrb({
   busy = false,
   speaking = false,
   listening = false,
+  voiceLevel = 0,
   fill = false,
   zoom = 112,
 }: {
@@ -27,29 +28,41 @@ export default function JarvisOrb({
   busy?: boolean
   /** JARVIS is reading aloud: the core zooms in and out with the voice. */
   speaking?: boolean
-  /** Mic is on: light-blue core reacts/zooms while the user speaks. */
+  /** Mic is on: calm soft light-blue (no zoom/spin/shine while waiting). */
   listening?: boolean
+  /** Live mic level 0..1 — brightens to light blue while the user speaks. */
+  voiceLevel?: number
   fill?: boolean
   /** How much of the box the cube fills. >100 crops in for a close-up. */
   zoom?: number
 }) {
-  const pulse = listening
-    ? "animate-listen"
-    : speaking
-      ? "animate-speak"
-      : busy
-        ? "animate-breathe"
-        : ""
+  const userSpeaking = listening && voiceLevel > 0.12
+  const pulse = speaking ? "animate-speak" : busy ? "animate-breathe" : ""
   return (
     <div
       className={`relative overflow-hidden ${fill ? "h-full w-full" : "shrink-0"}`}
       style={fill ? undefined : { width: size, height: size }}
     >
-      <div className={`h-full w-full origin-center will-change-transform ${pulse}`}>
+      <div
+        className={`h-full w-full origin-center transition-transform duration-150 ease-out will-change-transform ${pulse}`}
+        style={
+          listening
+            ? { transform: `scale(${1 + Math.max(0, Math.min(1, voiceLevel)) * 0.04})` }
+            : undefined
+        }
+      >
         <SquishCube
-          color={listening ? "#7dd3fc" : speaking || busy ? "#38bdf8" : "#0fa3ff"}
-          speed={listening ? 18 : speaking ? 16 : busy ? 12 : 7}
-          shine={9}
+          color={
+            listening
+              ? userSpeaking
+                ? "#7dd3fc"
+                : "#5f93c4"
+              : speaking || busy
+                ? "#38bdf8"
+                : "#0fa3ff"
+          }
+          speed={listening ? (userSpeaking ? 10 : 7) : speaking ? 14 : busy ? 10 : 7}
+          shine={listening ? (userSpeaking ? 5 : 3) : speaking || busy ? 8 : 9}
           round={7}
           sizePercent={zoom}
           style={{ minWidth: fill ? 0 : size, minHeight: fill ? 0 : size }}

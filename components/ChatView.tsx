@@ -96,6 +96,7 @@ export default function ChatView({
   busy,
   speaking = false,
   listening = false,
+  voiceLevel = 0,
   split = false,
   composer,
   chatOpen = true,
@@ -106,8 +107,10 @@ export default function ChatView({
   busy: boolean
   /** True while JARVIS is reading aloud — the cube zooms in on each phrase. */
   speaking?: boolean
-  /** Mic is on — the light-blue voice interface reacts while you speak. */
+  /** Mic is on — calm soft light-blue until you speak. */
   listening?: boolean
+  /** Live mic level 0..1 — light-blue brightens while the user speaks. */
+  voiceLevel?: number
   /** Presence mode: conversation + composer centered over the full view,
    *  with JARVIS's enlarged voice interface on the right half. */
   split?: boolean
@@ -150,7 +153,7 @@ export default function ChatView({
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-6">
           <div className="aspect-square w-[min(76vh,760px)] max-w-full overflow-hidden">
-            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} zoom={118} />
+            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={118} />
           </div>
         </div>
         {composer}
@@ -217,7 +220,7 @@ export default function ChatView({
                 chatOpen ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
               } max-w-full overflow-hidden`}
             >
-              <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} zoom={122} />
+              <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} />
             </div>
           </aside>
         </div>

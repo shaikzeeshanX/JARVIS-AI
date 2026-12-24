@@ -792,21 +792,6 @@ export default function MessageInput({
         </div>
       )}
 
-      <div className="mt-2 flex items-center justify-between px-2 text-[11px] text-ink-600">
-        <span className="hidden sm:inline">
-          {micState === "recording"
-            ? "Listening… just speak — tap mic or say “stop” to turn off"
-            : micState === "paused"
-              ? "Mic on — resumes listening after JARVIS replies"
-              : micState === "transcribing"
-                ? "Heard you — transcribing…"
-                : "＋ upload files · 🎤 voice on = keeps listening · “show history” · “stop”"}
-        </span>
-        <span className="sm:hidden">
-          {micActive ? "Listening… tap mic off to stop" : "Speak or type a command"}
-        </span>
-        <span className="font-mono">jarvis v0.4 · voice os</span>
-      </div>
     </div>
   )
 }

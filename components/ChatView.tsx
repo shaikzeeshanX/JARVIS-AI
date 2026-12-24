@@ -146,96 +146,90 @@ export default function ChatView({
     </>
   )
 
-  // ── Landing state: only the voice interface, no chat panel yet ──
-  // The conversation split appears as soon as the user sends the first text.
-  if (empty) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-6">
-          <div className="aspect-square w-[min(76vh,760px)] max-w-full overflow-hidden">
-            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={118} />
-          </div>
-        </div>
-        {composer}
+  // ── Layout content ──────────────────────────────────────────
+  // Landing (voice only) → 50/50 split after the first message → chat only.
+  // IMPORTANT: the composer is rendered ONCE, always as the second child of
+  // the outer wrapper below, in every layout. Keeping its tree position
+  // stable means React never remounts MessageInput when the layout flips
+  // after the first spoken line — so a live continuous-mic session (stream,
+  // recorder, listening state) survives turn after turn instead of dying.
+  const content = empty ? (
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-6">
+      <div className="aspect-square w-[min(76vh,760px)] max-w-full overflow-hidden">
+        <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={118} />
       </div>
-    )
-  }
+    </div>
+  ) : split ? (
+    <>
+      {!chatOpen && onOpenChat && (
+        <button
+          type="button"
+          onClick={onOpenChat}
+          aria-label="Open chat panel"
+          title="Open chat"
+          className="absolute left-4 top-4 z-20 flex items-center gap-2 rounded-lg border border-edge bg-panel/85 px-3 py-2 text-xs font-medium text-ink-300 shadow-lg backdrop-blur transition hover:border-arc/40 hover:text-arc-bright"
+        >
+          <span aria-hidden="true">💬</span>
+          Open chat
+        </button>
+      )}
 
-  // ── Voice presence mode: 50 / 50 split after the first message ──
-  // Conversation on the left half, enlarged JARVIS voice interface on the
-  // right half, and the chat bar centered across the combined view.
-  if (split) {
-    return (
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {!chatOpen && onOpenChat && (
-          <button
-            type="button"
-            onClick={onOpenChat}
-            aria-label="Open chat panel"
-            title="Open chat"
-            className="absolute left-4 top-4 z-20 flex items-center gap-2 rounded-lg border border-edge bg-panel/85 px-3 py-2 text-xs font-medium text-ink-300 shadow-lg backdrop-blur transition hover:border-arc/40 hover:text-arc-bright"
-          >
-            <span aria-hidden="true">💬</span>
-            Open chat
-          </button>
+      <div className="flex min-h-0 flex-1">
+        {chatOpen && (
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center justify-between border-b border-edge bg-panel/30 px-4 py-2">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-ink-500">
+                Chat
+              </span>
+              {onCloseChat && (
+                <button
+                  type="button"
+                  onClick={onCloseChat}
+                  aria-label="Close chat panel"
+                  title="Close chat"
+                  className="rounded-md p-1 text-ink-500 transition hover:bg-edge/50 hover:text-ink-200"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-3xl space-y-6 px-5 py-8 lg:pl-10">
+                {bubbles}
+              </div>
+            </div>
+          </section>
         )}
 
-        <div className="flex min-h-0 flex-1">
-          {chatOpen && (
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="flex shrink-0 items-center justify-between border-b border-edge bg-panel/30 px-4 py-2">
-                <span className="font-mono text-[10px] uppercase tracking-widest text-ink-500">
-                  Chat
-                </span>
-                {onCloseChat && (
-                  <button
-                    type="button"
-                    onClick={onCloseChat}
-                    aria-label="Close chat panel"
-                    title="Close chat"
-                    className="rounded-md p-1 text-ink-500 transition hover:bg-edge/50 hover:text-ink-200"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto w-full max-w-3xl space-y-6 px-5 py-8 lg:pl-10">
-                  {bubbles}
-                </div>
-              </div>
-            </section>
-          )}
-
-          <aside
-            className={`${
-              chatOpen
-                ? "hidden w-1/2 border-l border-edge lg:flex"
-                : "flex w-full border-l-0"
-            } shrink-0 items-center justify-center overflow-hidden bg-void/40 px-4 py-4`}
+        <aside
+          className={`${
+            chatOpen
+              ? "hidden w-1/2 border-l border-edge lg:flex"
+              : "flex w-full border-l-0"
+          } shrink-0 items-center justify-center overflow-hidden bg-void/40 px-4 py-4`}
+        >
+          {/* Big cube frame, clipped so the pulse stays contained. */}
+          <div
+            className={`aspect-square ${
+              chatOpen ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
+            } max-w-full overflow-hidden`}
           >
-            {/* Big cube frame, clipped so the pulse stays contained. */}
-            <div
-              className={`aspect-square ${
-                chatOpen ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
-              } max-w-full overflow-hidden`}
-            >
-              <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} />
-            </div>
-          </aside>
-        </div>
-        {composer}
+            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} />
+          </div>
+        </aside>
       </div>
-    )
-  }
+    </>
+  ) : (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
+        {bubbles}
+      </div>
+    </div>
+  )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
-          {bubbles}
-        </div>
-      </div>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {content}
       {composer}
     </div>
   )

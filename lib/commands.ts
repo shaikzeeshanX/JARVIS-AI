@@ -42,8 +42,11 @@ const RULES: Rule[] = [
   {
     kind: "stop",
     patterns: [
-      /^(please |just |okay |ok )?(stop|quit|end|halt|break|abort|cancel)( it| this| that| now| please| everything| the (chat|conversation|answer|voice|music))?( already)?[.!?]*$/i,
-      /^(cancel|stop|abort) (that|this|it|everything|the (answer|reply|response|music|voice))[.!?]*$/i,
+      /^(please |just |okay |ok )?(stop|quit|end|halt|break|abort|cancel)( it| this| that| now| please| everything| chat| voice| vc| mic| microphone| listening| conversation| the (chat|conversation|answer|voice|music|vc|mic|microphone|listening))?( already)?[.!?]*$/i,
+      /^(cancel|stop|abort) (that|this|it|everything|chat|voice|vc|mic|microphone|listening|the (answer|reply|response|music|voice|chat|vc|mic|microphone|listening))[.!?]*$/i,
+      /^(stop|end) (listening|mic|microphone)$/i,
+      /^(mic|microphone|listening) off$/i,
+      /^(turn|switch) off (the )?(mic|microphone|listening|vc)$/i,
       /^(that'?s enough|enough|silence|lay off|never ?mind|scratch that|forget it)[.!?]*$/i,
       /^exit[.!?]*$/i,
     ],

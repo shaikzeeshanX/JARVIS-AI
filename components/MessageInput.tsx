@@ -29,10 +29,13 @@ import { detectCommand } from "@/lib/commands"
  * /api/transcribe. This avoids the browser SpeechRecognition API, which is
  * unsupported in Firefox and often blocked in privacy browsers.
  *
- * Mic behaviour: tap 🎤 once and JARVIS keeps listening. When you finish a
- * sentence (short silence), it transcribes + answers automatically, pauses
- * while JARVIS is replying/speaking (so it never hears itself), then resumes
- * listening. Tap the mic again — or say "stop" — to turn listening off.
+ * Mic behaviour: tap 🎤 once and JARVIS keeps listening — continuously,
+ * across turns and even while he replies. When you finish a sentence (short
+ * silence) it transcribes + answers automatically. It NEVER turns itself
+ * off: listening ends only when you tap the mic again or say an end phrase
+ * ("stop chat", "end voice", "end vc", "stop"). While JARVIS is speaking,
+ * only those stop/end words barge in; speech heard while he is generating
+ * is queued and delivered the moment he finishes.
  */
 
 type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
@@ -139,6 +142,8 @@ export default function MessageInput({
   const lastSoundAtRef = React.useRef(0)
   const hasSpeechRef = React.useRef(false)
   const discardChunkRef = React.useRef(false)
+  // Speech captured while JARVIS is generating — delivered when he finishes.
+  const pendingRef = React.useRef<string | null>(null)
   const mountedRef = React.useRef(true)
 
   React.useEffect(() => {
@@ -194,6 +199,7 @@ export default function MessageInput({
     chunksRef.current = []
     hasSpeechRef.current = false
     discardChunkRef.current = false
+    pendingRef.current = null
     closeLevelMonitor()
     releaseStream()
     if (mountedRef.current) setMicState("idle")
@@ -282,14 +288,22 @@ export default function MessageInput({
     finishUtterance(true)
   }
 
+  /** Explicit voice-session end phrases: "end voice", "end vc", "stop chat"… */
+  function isEndListeningCommand(text: string): boolean {
+    const t = text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ")
+    if (/^(end|stop|close|exit)\s+(voice|vc|mic|microphone|listening|chat|conversation)$/.test(t)) return true
+    if (/^(mic|microphone|listening)\s+off$/.test(t)) return true
+    if (/^turn off\s+(the\s+)?(mic|microphone|listening|vc)$/.test(t)) return true
+    const intent = detectCommand(text)
+    return intent?.kind === "stop" || intent?.kind === "logout"
+  }
+
   function monitorUtterance(rec: MediaRecorder) {
+    // Capture never pauses while listening is on — even during JARVIS's
+    // reply. Completed utterances are routed in handleRecorderStop
+    // (stop/end barges in; normal speech queues or is discarded while he
+    // is speaking so the mic never loops his own voice back).
     if (recorderRef.current !== rec || processingRef.current) return
-    if (busyRef.current || speakingRef.current) {
-      // JARVIS is replying — pause capture so the mic never hears him.
-      discardCurrentUtterance()
-      if (mountedRef.current) setMicState("paused")
-      return
-    }
     const now = Date.now()
     const analyser = analyserRef.current
     if (analyser) {
@@ -322,10 +336,6 @@ export default function MessageInput({
     if (!mountedRef.current || !listeningRef.current || processingRef.current) return
     if (recorderRef.current && recorderRef.current.state !== "inactive") return
     if (!streamRef.current) return
-    if (busyRef.current || speakingRef.current) {
-      setMicState("paused")
-      return
-    }
     beginUtterance()
   }
 
@@ -434,20 +444,36 @@ export default function MessageInput({
       const text = typeof data.text === "string" ? data.text.trim() : ""
       if (!text) throw new Error("I couldn't hear any speech. Please try again.")
 
-      // "stop" / "log out" spoken aloud also turns the mic itself off.
-      const intent = detectCommand(text)
-      if (intent?.kind === "stop" || intent?.kind === "logout") {
-        listeningRef.current = false
-        setListening(false)
+      const sendLine = (line: string) => {
+        const { onVoiceSend, onSend } = propsRef.current
+        ;(onVoiceSend ?? onSend)(line)
       }
 
-      if (!valueRef.current.trim()) {
-        // Empty composer = conversation mode: speak straight to JARVIS.
-        const { onVoiceSend, onSend } = propsRef.current
-        ;(onVoiceSend ?? onSend)(text)
+      if (isEndListeningCommand(text)) {
+        // "stop chat" / "end voice" / "end vc" / "stop": end the voice
+        // session and stop JARVIS (the page understands these as stop).
+        // This is the ONLY spoken way listening ends — never automatic.
+        listeningRef.current = false
+        setListening(false)
+        pendingRef.current = null
+        sendLine(text)
         sentNow = true
-        setValue("")
-        if (textareaRef.current) textareaRef.current.style.height = "auto"
+      } else if (!valueRef.current.trim()) {
+        if (speakingRef.current) {
+          // JARVIS is talking: only stop/end words barge in (handled
+          // above). Other audio here is discarded so his own voice,
+          // picked up by the mic, can never loop back as a new turn.
+        } else if (busyRef.current) {
+          // Still generating his reply: hold the line and deliver it the
+          // moment he finishes (see the busy/speaking effect above).
+          pendingRef.current = text
+        } else {
+          // Empty composer = conversation mode: speak straight to JARVIS.
+          sendLine(text)
+          sentNow = true
+          setValue("")
+          if (textareaRef.current) textareaRef.current.style.height = "auto"
+        }
       } else {
         // Composer already has a draft = dictation mode: append, don't send.
         setValue((prev) => `${prev} ${text}`.trim())
@@ -515,31 +541,22 @@ export default function MessageInput({
 
     streamRef.current = stream
     setupLevelMonitor(stream)
-    if (busyRef.current || speakingRef.current) {
-      setMicState("paused")
-    } else {
-      beginUtterance()
-    }
+    beginUtterance()
   }
 
-  // Pause capture while JARVIS generates/speaks; resume shortly after he
-  // finishes so hands-free conversation keeps flowing turn after turn.
+  // Capture runs continuously while listening is on. Speech heard while
+  // JARVIS was generating is delivered here, the moment he finishes, so
+  // hands-free conversation keeps flowing turn after turn without ever
+  // switching the mic off on its own.
   React.useEffect(() => {
     busyRef.current = busy
     speakingRef.current = speaking
-    if (!listeningRef.current) return
-    if (busy || speaking) {
-      clearResume()
-      if (
-        recorderRef.current &&
-        recorderRef.current.state !== "inactive" &&
-        !processingRef.current
-      ) {
-        discardCurrentUtterance()
-      }
-      if (!processingRef.current && mountedRef.current) setMicState("paused")
-    } else {
-      scheduleResume(550)
+    if (!listeningRef.current || processingRef.current) return
+    if (!busy && !speaking && pendingRef.current) {
+      const text = pendingRef.current
+      pendingRef.current = null
+      const { onVoiceSend, onSend } = propsRef.current
+      ;(onVoiceSend ?? onSend)(text)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, speaking])

@@ -156,10 +156,10 @@ const JarvisFastfetch = React.memo(function JarvisFastfetch({
   ]
 
   return (
-    <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+    <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
       {/* Star reactor */}
       <div
-        className="shrink-0 select-none overflow-hidden font-mono text-[8.5px] leading-[1.02] tracking-[-0.02em] drop-shadow-[0_0_8px_rgba(74,158,255,0.35)] sm:text-[10px]"
+        className="shrink-0 select-none overflow-hidden font-mono text-[9.5px] leading-[1.02] tracking-[-0.02em] drop-shadow-[0_0_8px_rgba(74,158,255,0.35)] sm:text-[12.5px]"
         aria-label="JARVIS star reactor logo"
       >
         {LOGO_ROWS.map((runs, y) => (
@@ -174,7 +174,7 @@ const JarvisFastfetch = React.memo(function JarvisFastfetch({
       </div>
 
       {/* Fastfetch info column */}
-      <div className="min-w-0 flex-1 select-none font-mono text-[11px] leading-[17.5px]">
+      <div className="min-w-0 flex-1 select-none font-mono text-[12px] leading-[19px] sm:text-[13.5px] sm:leading-[21px]">
         <div className="font-semibold text-[#4a9eff]">jarvis@jarvis</div>
         <div className="text-slate-600">----------------</div>
         {infoRows.map(([key, value]) => (
@@ -186,7 +186,7 @@ const JarvisFastfetch = React.memo(function JarvisFastfetch({
         ))}
         <div className="mt-2 flex items-center gap-1">
           {PALETTE.map((c, i) => (
-            <span key={i} className={`h-2.5 w-4 ${c}`} />
+            <span key={i} className={`h-3 w-5 ${c}`} />
           ))}
         </div>
       </div>

@@ -19,6 +19,7 @@ export default function JarvisOrb({
   size = 120,
   busy = false,
   speaking = false,
+  listening = false,
   fill = false,
   zoom = 112,
 }: {
@@ -26,11 +27,19 @@ export default function JarvisOrb({
   busy?: boolean
   /** JARVIS is reading aloud: the core zooms in and out with the voice. */
   speaking?: boolean
+  /** Mic is on: light-blue core reacts/zooms while the user speaks. */
+  listening?: boolean
   fill?: boolean
   /** How much of the box the cube fills. >100 crops in for a close-up. */
   zoom?: number
 }) {
-  const pulse = speaking ? "animate-speak" : busy ? "animate-breathe" : ""
+  const pulse = listening
+    ? "animate-listen"
+    : speaking
+      ? "animate-speak"
+      : busy
+        ? "animate-breathe"
+        : ""
   return (
     <div
       className={`relative overflow-hidden ${fill ? "h-full w-full" : "shrink-0"}`}
@@ -38,8 +47,8 @@ export default function JarvisOrb({
     >
       <div className={`h-full w-full origin-center will-change-transform ${pulse}`}>
         <SquishCube
-          color={busy ? "#38bdf8" : "#0fa3ff"}
-          speed={busy ? 14 : 7}
+          color={listening ? "#7dd3fc" : speaking || busy ? "#38bdf8" : "#0fa3ff"}
+          speed={listening ? 18 : speaking ? 16 : busy ? 12 : 7}
           shine={9}
           round={7}
           sizePercent={zoom}

@@ -119,6 +119,8 @@ export default function Home() {
   const [split, setSplit] = React.useState(true)
   // True while the voice layer is reading a reply aloud.
   const speaking = useSpeakingState()
+  // True while continuous mic listening is on (drives the light-blue reactor).
+  const [micListening, setMicListening] = React.useState(false)
   const loadedRef = React.useRef(false)
   const sessionUserRef = React.useRef<string | null>(null)
   sessionUserRef.current = sessionUser
@@ -300,6 +302,7 @@ export default function Home() {
     setSignOutOpen(false)
     setSwitchOpen(false)
     setTerminalOpen(false)
+    setMicListening(false)
     setChatOpen(true)
     setAiNotice(false)
     setUploadError("")
@@ -1112,7 +1115,7 @@ export default function Home() {
           </button>
 
           <div className="flex items-center gap-2">
-            <JarvisOrb size={34} busy={busy} />
+            <JarvisOrb size={34} busy={busy} speaking={speaking} listening={micListening} />
             <span className="font-semibold tracking-wide text-ink-100">
               JARVIS
             </span>
@@ -1165,6 +1168,7 @@ export default function Home() {
           messages={active?.messages ?? []}
           busy={busy}
           speaking={speaking}
+          listening={micListening}
           split={split}
           chatOpen={chatOpen}
           onCloseChat={() => setChatOpen(false)}
@@ -1177,6 +1181,8 @@ export default function Home() {
               onPickFolder={openFolderPicker}
               onOpenLibrary={() => setKbOpen(true)}
               busy={busy}
+              speaking={speaking}
+              onListeningChange={setMicListening}
               voiceOn={voiceOn}
               uploading={uploading}
               uploadError={uploadError}

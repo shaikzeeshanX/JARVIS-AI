@@ -12,6 +12,7 @@ import {
   MAX_UPLOAD_TOTAL_MB,
   UPLOAD_TYPES_LABEL,
 } from "@/lib/uploadLimits"
+import { detectCommand } from "@/lib/commands"
 
 /**
  * The single input JARVIS listens on: type, speak, or use the ＋ menu to
@@ -27,9 +28,19 @@ import {
  * converts the clip to a small WAV in the browser, and transcribes it through
  * /api/transcribe. This avoids the browser SpeechRecognition API, which is
  * unsupported in Firefox and often blocked in privacy browsers.
+ *
+ * Mic behaviour: tap 🎤 once and JARVIS keeps listening. When you finish a
+ * sentence (short silence), it transcribes + answers automatically, pauses
+ * while JARVIS is replying/speaking (so it never hears itself), then resumes
+ * listening. Tap the mic again — or say "stop" — to turn listening off.
  */
 
-type MicState = "idle" | "requesting" | "recording" | "transcribing"
+type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
+
+const SILENCE_MS = 1000
+const NO_SPEECH_RESTART_MS = 12_000
+const MAX_UTTERANCE_MS = 25_000
+const SPEECH_LEVEL = 0.022
 
 export default function MessageInput({
   onSend,
@@ -38,6 +49,8 @@ export default function MessageInput({
   onPickFolder,
   onOpenLibrary,
   busy,
+  speaking = false,
+  onListeningChange,
   voiceOn,
   uploading,
   uploadError,
@@ -59,6 +72,10 @@ export default function MessageInput({
   uploading: boolean
   uploadError?: string
   onDismissUploadError?: () => void
+  /** True while JARVIS is generating a reply — mic pauses, then resumes. */
+  speaking?: boolean
+  /** Notifies the shell when continuous listening turns on/off (voice UI). */
+  onListeningChange?: (active: boolean) => void
   /** Selected assistant language code, forwarded to voice transcription. */
   language?: string
 }) {
@@ -92,20 +109,47 @@ export default function MessageInput({
   propsRef.current = { onSend, onVoiceSend }
   const valueRef = React.useRef(value)
   valueRef.current = value
+  const busyRef = React.useRef(busy)
+  busyRef.current = busy
+  const speakingRef = React.useRef(speaking)
+  speakingRef.current = speaking
+  const listeningChangeRef = React.useRef(onListeningChange)
+  listeningChangeRef.current = onListeningChange
 
-  // True when the textarea was empty at mic start — the box is then pure
-  // dictation, so a completed line is sent straight to JARVIS.
-  const pureDictationRef = React.useRef(false)
+  // Continuous listening: the mic stream stays open until the user turns it
+  // off (or says "stop"). Each utterance is auto-sent after a short silence.
+  const [listening, setListening] = React.useState(false)
+  const listeningRef = React.useRef(false)
+  const processingRef = React.useRef(false)
   const recorderRef = React.useRef<MediaRecorder | null>(null)
   const streamRef = React.useRef<MediaStream | null>(null)
   const chunksRef = React.useRef<Blob[]>([])
-  const maxTimerRef = React.useRef<number | null>(null)
+  const monitorTimerRef = React.useRef<number | null>(null)
+  const resumeTimerRef = React.useRef<number | null>(null)
+  const audioCtxRef = React.useRef<AudioContext | null>(null)
+  const audioSourceRef = React.useRef<MediaStreamAudioSourceNode | null>(null)
+  const analyserRef = React.useRef<AnalyserNode | null>(null)
+  const utteranceStartRef = React.useRef(0)
+  const lastSoundAtRef = React.useRef(0)
+  const hasSpeechRef = React.useRef(false)
+  const discardChunkRef = React.useRef(false)
   const mountedRef = React.useRef(true)
 
-  function clearMaxTimer() {
-    if (maxTimerRef.current !== null) {
-      window.clearTimeout(maxTimerRef.current)
-      maxTimerRef.current = null
+  React.useEffect(() => {
+    listeningChangeRef.current?.(listening)
+  }, [listening])
+
+  function clearMonitor() {
+    if (monitorTimerRef.current !== null) {
+      window.clearInterval(monitorTimerRef.current)
+      monitorTimerRef.current = null
+    }
+  }
+
+  function clearResume() {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current)
+      resumeTimerRef.current = null
     }
   }
 
@@ -123,40 +167,232 @@ export default function MessageInput({
     }
   }
 
-  function stopRecording() {
-    clearMaxTimer()
+  function closeLevelMonitor() {
+    try {
+      audioSourceRef.current?.disconnect()
+    } catch {
+      /* already disconnected */
+    }
+    audioSourceRef.current = null
+    analyserRef.current = null
+    const ctx = audioCtxRef.current
+    audioCtxRef.current = null
+    if (ctx) void ctx.close().catch(() => {})
+  }
+
+  /** Fully end a listening session: stop capture, close mic + analyser. */
+  function cleanupMicSession() {
+    clearMonitor()
+    clearResume()
+    recorderRef.current = null
+    chunksRef.current = []
+    hasSpeechRef.current = false
+    discardChunkRef.current = false
+    closeLevelMonitor()
+    releaseStream()
+    if (mountedRef.current) setMicState("idle")
+  }
+
+  function setupLevelMonitor(stream: MediaStream) {
+    closeLevelMonitor()
+    try {
+      const AudioCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext
+      if (!AudioCtor) return
+      const ctx = new AudioCtor()
+      const source = ctx.createMediaStreamSource(stream)
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 512
+      source.connect(analyser)
+      audioCtxRef.current = ctx
+      audioSourceRef.current = source
+      analyserRef.current = analyser
+      void ctx.resume().catch(() => {})
+    } catch {
+      analyserRef.current = null
+    }
+  }
+
+  function currentLevel(): number {
+    const analyser = analyserRef.current
+    if (!analyser) return 0
+    const data = new Uint8Array(analyser.fftSize)
+    analyser.getByteTimeDomainData(data)
+    let sum = 0
+    for (let i = 0; i < data.length; i++) {
+      const v = (data[i] - 128) / 128
+      sum += v * v
+    }
+    return Math.sqrt(sum / data.length)
+  }
+
+  function scheduleResume(delay = 550) {
+    clearResume()
+    if (!listeningRef.current) return
+    resumeTimerRef.current = window.setTimeout(() => {
+      resumeTimerRef.current = null
+      maybeStartUtterance()
+    }, delay)
+  }
+
+  /** Stop the current utterance chunk; onstop decides send vs discard. */
+  function finishUtterance(discard: boolean) {
+    clearMonitor()
+    discardChunkRef.current = discard
     const rec = recorderRef.current
     if (rec && rec.state !== "inactive") {
       try {
         rec.stop()
         return
       } catch {
-        /* fall through to cleanup */
+        /* fall through */
       }
     }
     recorderRef.current = null
-    releaseStream()
-    if (mountedRef.current) setMicState("idle")
+    chunksRef.current = []
+    if (listeningRef.current) scheduleResume(300)
+    else cleanupMicSession()
+  }
+
+  function discardCurrentUtterance() {
+    finishUtterance(true)
+  }
+
+  function monitorUtterance(rec: MediaRecorder) {
+    if (recorderRef.current !== rec || processingRef.current) return
+    if (busyRef.current || speakingRef.current) {
+      // JARVIS is replying — pause capture so the mic never hears him.
+      discardCurrentUtterance()
+      if (mountedRef.current) setMicState("paused")
+      return
+    }
+    const now = Date.now()
+    const analyser = analyserRef.current
+    if (analyser) {
+      if (currentLevel() > SPEECH_LEVEL) {
+        hasSpeechRef.current = true
+        lastSoundAtRef.current = now
+      }
+      if (hasSpeechRef.current && now - lastSoundAtRef.current >= SILENCE_MS) {
+        finishUtterance(false)
+        return
+      }
+      if (!hasSpeechRef.current && now - utteranceStartRef.current >= NO_SPEECH_RESTART_MS) {
+        // Nobody spoke in this window — silently start a fresh window.
+        finishUtterance(true)
+        return
+      }
+    } else if (now - utteranceStartRef.current >= 6000) {
+      // No analyser available: fall back to fixed short chunks.
+      finishUtterance(false)
+      return
+    }
+    if (now - utteranceStartRef.current >= MAX_UTTERANCE_MS) {
+      finishUtterance(false)
+    }
+  }
+
+  function maybeStartUtterance() {
+    if (!mountedRef.current || !listeningRef.current || processingRef.current) return
+    if (recorderRef.current && recorderRef.current.state !== "inactive") return
+    if (!streamRef.current) return
+    if (busyRef.current || speakingRef.current) {
+      setMicState("paused")
+      return
+    }
+    beginUtterance()
+  }
+
+  function beginUtterance() {
+    const stream = streamRef.current
+    if (!stream || !listeningRef.current || !mountedRef.current) return
+    try {
+      const mime = pickRecorderMime()
+      const rec = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream)
+      chunksRef.current = []
+      recorderRef.current = rec
+      discardChunkRef.current = false
+      hasSpeechRef.current = false
+      utteranceStartRef.current = Date.now()
+      lastSoundAtRef.current = Date.now()
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
+      }
+      rec.onerror = () => {
+        if (mountedRef.current) setMicError("Recording failed. Please try again.")
+        finishUtterance(true)
+      }
+      rec.onstop = () => {
+        void handleRecorderStop(rec)
+      }
+      rec.start(250)
+      setMicState("recording")
+      clearMonitor()
+      monitorTimerRef.current = window.setInterval(() => monitorUtterance(rec), 120)
+    } catch (err) {
+      if (mountedRef.current) setMicError(describeMicError(err))
+      scheduleResume(1200)
+    }
+  }
+
+  /** Turn continuous listening off (discards any partial utterance). */
+  function stopListening() {
+    listeningRef.current = false
+    setListening(false)
+    clearResume()
+    if (processingRef.current) {
+      // Let the in-flight transcription finish; its handler will clean up
+      // and will not restart listening because listeningRef is now false.
+      return
+    }
+    const rec = recorderRef.current
+    if (rec && rec.state !== "inactive") {
+      discardCurrentUtterance()
+      return
+    }
+    cleanupMicSession()
   }
 
   async function handleRecorderStop(rec: MediaRecorder) {
-    clearMaxTimer()
+    clearMonitor()
     if (recorderRef.current === rec) recorderRef.current = null
-    releaseStream()
 
+    const discard = discardChunkRef.current
+    discardChunkRef.current = false
     const chunks = chunksRef.current
     chunksRef.current = []
     if (!mountedRef.current) return
 
-    const mime = rec.mimeType || chunks[0]?.type || "audio/webm"
-    const blob = new Blob(chunks, { type: mime })
-    if (blob.size < 1200) {
-      setMicState("idle")
-      setMicError("No audio was recorded. Please try again and speak after the mic turns red.")
+    if (discard) {
+      // Paused (JARVIS replying), no-speech window, or user turned mic off.
+      if (listeningRef.current) {
+        setMicState("paused")
+        scheduleResume(300)
+      } else {
+        cleanupMicSession()
+      }
       return
     }
 
+    const mime = rec.mimeType || chunks[0]?.type || "audio/webm"
+    const blob = new Blob(chunks, { type: mime })
+    if (blob.size < 1200) {
+      if (listeningRef.current) {
+        setMicState("paused")
+        scheduleResume(300)
+      } else {
+        cleanupMicSession()
+      }
+      return
+    }
+
+    processingRef.current = true
     setMicState("transcribing")
+    let sentNow = false
     try {
       const wavBase64 = await blobToWavBase64(blob)
       const res = await fetch("/api/transcribe", {
@@ -174,12 +410,22 @@ export default function MessageInput({
       const text = typeof data.text === "string" ? data.text.trim() : ""
       if (!text) throw new Error("I couldn't hear any speech. Please try again.")
 
-      if (pureDictationRef.current) {
+      // "stop" / "log out" spoken aloud also turns the mic itself off.
+      const intent = detectCommand(text)
+      if (intent?.kind === "stop" || intent?.kind === "logout") {
+        listeningRef.current = false
+        setListening(false)
+      }
+
+      if (!valueRef.current.trim()) {
+        // Empty composer = conversation mode: speak straight to JARVIS.
         const { onVoiceSend, onSend } = propsRef.current
         ;(onVoiceSend ?? onSend)(text)
+        sentNow = true
         setValue("")
         if (textareaRef.current) textareaRef.current.style.height = "auto"
       } else {
+        // Composer already has a draft = dictation mode: append, don't send.
         setValue((prev) => `${prev} ${text}`.trim())
       }
     } catch (err) {
@@ -191,16 +437,26 @@ export default function MessageInput({
         )
       }
     } finally {
-      if (mountedRef.current) setMicState("idle")
+      processingRef.current = false
+      if (!mountedRef.current) return
+      if (listeningRef.current) {
+        // Keep listening: resume at once for dictation, or after JARVIS has
+        // finished replying when this line was sent as a conversation.
+        setMicState("paused")
+        scheduleResume(sentNow ? 700 : 250)
+      } else {
+        cleanupMicSession()
+      }
     }
   }
 
   async function toggleMic() {
-    if (micState === "requesting" || micState === "transcribing") return
-    if (micState === "recording") {
-      stopRecording()
+    if (micState === "requesting") return
+    if (listeningRef.current) {
+      stopListening()
       return
     }
+    if (processingRef.current) return
 
     setMicError("")
     if (!recordingSupported()) {
@@ -210,7 +466,8 @@ export default function MessageInput({
       return
     }
 
-    pureDictationRef.current = !valueRef.current.trim()
+    listeningRef.current = true
+    setListening(true)
     setMicState("requesting")
 
     let stream: MediaStream
@@ -219,51 +476,58 @@ export default function MessageInput({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       })
     } catch (err) {
+      listeningRef.current = false
+      setListening(false)
       if (!mountedRef.current) return
       setMicError(describeMicError(err))
       setMicState("idle")
       return
     }
 
-    if (!mountedRef.current) {
+    if (!mountedRef.current || !listeningRef.current) {
       for (const track of stream.getTracks()) track.stop()
       return
     }
 
-    try {
-      const mime = pickRecorderMime()
-      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
-      streamRef.current = stream
-      chunksRef.current = []
-      recorderRef.current = rec
-      rec.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
-      }
-      rec.onerror = () => {
-        if (mountedRef.current) setMicError("Recording failed. Please try again.")
-      }
-      rec.onstop = () => {
-        void handleRecorderStop(rec)
-      }
-      rec.start(250)
-      setMicState("recording")
-      maxTimerRef.current = window.setTimeout(() => {
-        stopRecording()
-      }, 60_000)
-    } catch (err) {
-      releaseStream()
-      recorderRef.current = null
-      chunksRef.current = []
-      setMicState("idle")
-      setMicError(describeMicError(err))
+    streamRef.current = stream
+    setupLevelMonitor(stream)
+    if (busyRef.current || speakingRef.current) {
+      setMicState("paused")
+    } else {
+      beginUtterance()
     }
   }
+
+  // Pause capture while JARVIS generates/speaks; resume shortly after he
+  // finishes so hands-free conversation keeps flowing turn after turn.
+  React.useEffect(() => {
+    busyRef.current = busy
+    speakingRef.current = speaking
+    if (!listeningRef.current) return
+    if (busy || speaking) {
+      clearResume()
+      if (
+        recorderRef.current &&
+        recorderRef.current.state !== "inactive" &&
+        !processingRef.current
+      ) {
+        discardCurrentUtterance()
+      }
+      if (!processingRef.current && mountedRef.current) setMicState("paused")
+    } else {
+      scheduleResume(550)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, speaking])
 
   React.useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      clearMaxTimer()
+      listeningRef.current = false
+      listeningChangeRef.current?.(false)
+      clearMonitor()
+      clearResume()
       const rec = recorderRef.current
       if (rec && rec.state !== "inactive") {
         rec.onstop = null
@@ -276,6 +540,7 @@ export default function MessageInput({
         }
       }
       recorderRef.current = null
+      closeLevelMonitor()
       releaseStream()
     }
   }, [])
@@ -291,15 +556,20 @@ export default function MessageInput({
   }
 
   const recording = micState === "recording"
-  const micBusy = micState === "requesting" || micState === "transcribing"
+  const micActive = listening || recording || micState === "paused" || micState === "transcribing"
+  const micBusy = micState === "requesting"
   const placeholder =
     micState === "recording"
-      ? "Listening… tap the mic again when you're done"
-      : micState === "transcribing"
-        ? "Transcribing your voice…"
-        : uploading
-          ? "JARVIS is reading your files…"
-          : "Talk to JARVIS — or type a command…"
+      ? "Listening… just speak — JARVIS replies, then keeps listening"
+      : micState === "paused"
+        ? "Mic on — waiting for JARVIS to finish, then listening again…"
+        : micState === "transcribing"
+          ? "Heard you — transcribing…"
+          : micState === "requesting"
+            ? "Waiting for microphone permission…"
+            : uploading
+              ? "JARVIS is reading your files…"
+              : "Talk to JARVIS — or type a command…"
 
   return (
     <div className="sticky bottom-0 z-20 mx-auto w-full max-w-2xl shrink-0 px-3 pb-4 pt-1">
@@ -373,7 +643,9 @@ export default function MessageInput({
 
         <div
           className={`flex items-end gap-1.5 rounded-2xl border bg-panel/95 p-1.5 shadow-glow backdrop-blur transition ${
-            recording ? "border-red-400/60" : "border-edge focus-within:border-arc/50"
+            micActive
+              ? "border-sky-300/60 shadow-[0_0_26px_rgba(56,189,248,0.28)]"
+              : "border-edge focus-within:border-arc/50"
           }`}
         >
           {/* File upload menu */}
@@ -411,36 +683,73 @@ export default function MessageInput({
             className="max-h-[180px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-ink-200 placeholder:text-ink-600 focus:outline-none"
           />
 
-          {/* Microphone */}
+          {/* Microphone — tap once to keep listening; tap again (or say
+              "stop") to turn off. Active state is light blue, never red. */}
           <button
             type="button"
             onClick={() => void toggleMic()}
             disabled={micBusy}
+            aria-pressed={micActive}
             title={
-              micState === "recording"
-                ? "Stop recording and transcribe"
-                : micState === "transcribing"
-                  ? "Transcribing…"
-                  : micState === "requesting"
-                    ? "Waiting for microphone permission…"
-                    : "Speak to JARVIS"
+              micState === "requesting"
+                ? "Waiting for microphone permission…"
+                : listening
+                  ? "Listening on — tap to turn off (or say “stop”)"
+                  : micState === "transcribing"
+                    ? "Transcribing…"
+                    : "Turn on mic — speak naturally, JARVIS keeps listening"
             }
             aria-label={
-              micState === "recording"
-                ? "Stop recording"
+              listening
+                ? "Turn off microphone listening"
                 : micState === "transcribing"
                   ? "Transcribing voice input"
-                  : "Start voice input"
+                  : "Turn on microphone listening"
             }
-            className={`mb-0.5 rounded-xl p-2.5 transition ${
-              recording
-                ? "bg-red-500/20 text-red-400 animate-pulse-soft"
+            className={`mb-0.5 flex items-center gap-1.5 rounded-xl p-2.5 transition ${
+              micActive
+                ? "bg-sky-400/25 text-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.45)] ring-1 ring-sky-300/50 animate-pulse-soft"
                 : micBusy
-                  ? "cursor-wait text-ink-400"
-                  : "text-ink-400 hover:bg-edge/50 hover:text-arc-bright"
+                  ? "cursor-wait text-sky-300"
+                  : "text-ink-400 hover:bg-edge/50 hover:text-sky-300"
             }`}
           >
-            {recording ? "⏹" : micBusy ? "…" : "🎤"}
+            {micState === "requesting" ? (
+              <span className="text-sm leading-none">…</span>
+            ) : (
+              <>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0" />
+                  <path d="M12 19v3" />
+                </svg>
+                {micActive && (
+                  <span className="flex items-end gap-[3px]" aria-hidden="true">
+                    <span
+                      className="w-1 rounded-sm bg-sky-300 animate-pulse-soft"
+                      style={{ height: 8 }}
+                    />
+                    <span
+                      className="w-1 rounded-sm bg-sky-300 animate-pulse-soft"
+                      style={{ height: 14, animationDelay: "0.15s" }}
+                    />
+                    <span
+                      className="w-1 rounded-sm bg-sky-300 animate-pulse-soft"
+                      style={{ height: 10, animationDelay: "0.3s" }}
+                    />
+                  </span>
+                )}
+              </>
+            )}
           </button>
 
           {/* Send */}
@@ -485,12 +794,16 @@ export default function MessageInput({
 
       <div className="mt-2 flex items-center justify-between px-2 text-[11px] text-ink-600">
         <span className="hidden sm:inline">
-          {recording
-            ? "Recording… tap ⏹ to finish and send"
-            : "＋ upload files · 🎤 voice · “show history” · “stop”"}
+          {micState === "recording"
+            ? "Listening… just speak — tap mic or say “stop” to turn off"
+            : micState === "paused"
+              ? "Mic on — resumes listening after JARVIS replies"
+              : micState === "transcribing"
+                ? "Heard you — transcribing…"
+                : "＋ upload files · 🎤 voice on = keeps listening · “show history” · “stop”"}
         </span>
         <span className="sm:hidden">
-          {recording ? "Tap ⏹ when done" : "Speak or type a command"}
+          {micActive ? "Listening… tap mic off to stop" : "Speak or type a command"}
         </span>
         <span className="font-mono">jarvis v0.4 · voice os</span>
       </div>

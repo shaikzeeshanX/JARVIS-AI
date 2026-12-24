@@ -50,20 +50,28 @@ const config: Config = {
         // JARVIS zooms in and out while answering — a gentle, contained pulse.
         breathe: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.03)" },
+          "50%": { transform: "scale(1.05)" },
         },
-        // While the voice is speaking: a slightly stronger pulse so the cube
-        // visibly "talks" with JARVIS without overflowing its frame.
+        // While JARVIS is speaking: a stronger zoom so the cube visibly
+        // "talks" with him without overflowing its clipped frame.
         speak: {
           "0%, 100%": { transform: "scale(1)" },
-          "50%": { transform: "scale(1.045)" },
+          "50%": { transform: "scale(1.09)" },
+        },
+        // While the mic is on and the user is speaking: light-blue voice
+        // interface zooms and sways with the live conversation.
+        listen: {
+          "0%, 100%": { transform: "scale(1) rotate(0deg)" },
+          "30%": { transform: "scale(1.06) rotate(-1.2deg)" },
+          "65%": { transform: "scale(1.1) rotate(1.2deg)" },
         },
       },
       animation: {
         "fade-up": "fade-up 0.35s ease-out both",
         "pulse-soft": "pulse-soft 2.2s ease-in-out infinite",
         breathe: "breathe 1.5s ease-in-out infinite",
-        speak: "speak 0.9s ease-in-out infinite",
+        speak: "speak 0.85s ease-in-out infinite",
+        listen: "listen 0.85s ease-in-out infinite",
       },
     },
   },

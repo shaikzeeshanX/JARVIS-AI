@@ -168,8 +168,14 @@ function buildSystemPrompt(
  * free of providers, models, env vars, URLs or HTTP codes. Full technical
  * detail goes to server logs (console.error) only.
  */
-const FRIENDLY_AI_ERROR =
-  "Sorry — I couldn't reply just now. Please try again in a moment."
+const FRIENDLY_AI_ERRORS = [
+  "Sorry — I couldn't reply just now. Please try again in a moment.",
+  "Sorry about that — something interrupted my reply. Mind trying once more?",
+  "Apologies, that reply didn't come through. One more try?",
+]
+function friendlyAiError(): string {
+  return FRIENDLY_AI_ERRORS[Math.floor(Math.random() * FRIENDLY_AI_ERRORS.length)]
+}
 
 function textError(message: string, status: number, mode: string): Response {
   return new Response(message, {
@@ -274,7 +280,7 @@ export async function POST(req: NextRequest) {
       // auto mode may still have a cloud key to fall back on.
       if (!(apiKey && engine === "auto")) {
         console.error("Ollama unavailable:", message)
-        return textError(FRIENDLY_AI_ERROR, 503, "offline")
+        return textError(friendlyAiError(), 503, "offline")
       }
       console.error("Ollama unavailable, falling back to OpenAI:", message)
     }
@@ -287,7 +293,7 @@ export async function POST(req: NextRequest) {
       ? `Ollama is running at ${status.baseUrl}, but the model "${ollamaModel()}" is unavailable.`
       : `Ollama is not reachable at ${status.baseUrl}.`
     console.error("No AI engine available:", detail)
-    return textError(FRIENDLY_AI_ERROR, 503, "offline")
+    return textError(friendlyAiError(), 503, "offline")
   }
 
   const model = cleanEnv(process.env.OPENAI_MODEL) || "gpt-4o-mini"
@@ -318,7 +324,7 @@ export async function POST(req: NextRequest) {
       // Technical detail (status/model/base) is logged server-side only —
       // the user sees a short apology, never internals or links.
       console.error("Cloud AI error:", upstream.status, detail, { model, cloudBase })
-      return textError(FRIENDLY_AI_ERROR, 502, "offline")
+      return textError(friendlyAiError(), 502, "offline")
     }
 
     // Pass OpenAI's SSE stream through, stripping the "data: " framing and
@@ -361,6 +367,6 @@ export async function POST(req: NextRequest) {
     })
   } catch (err) {
     console.error("Chat request failed:", err)
-    return textError(FRIENDLY_AI_ERROR, 502, "offline")
+    return textError(friendlyAiError(), 502, "offline")
   }
 }

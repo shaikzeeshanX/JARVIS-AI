@@ -131,16 +131,29 @@ const FILLER_WORDS = new Set([
   "hello",
 ])
 
+const ABUSIVE_REPLIES = [
+  "I'm sorry — I hear you. Let's reset this moment: what can I help you with right now?",
+  "That sounded frustrating, and I'm sorry. Tell me what you needed and I'll try again properly.",
+  "No hard feelings here. What were you trying to get done? I'll focus on that.",
+  "You're right to expect better from me. Give me another go — what did you want to ask?",
+]
+const UNCLEAR_REPLIES = [
+  "Sorry, I didn't catch that — could you say it again?",
+  "Hmm, I missed that one. Mind saying it once more?",
+  "I didn't quite get that — one more time, please?",
+]
+
 /**
- * Rubbish/abusive-only input (e.g. "fuck u") gets a calm local apology —
- * never fear, never links, never a technical error, and never sent to the
- * AI. Sentences with real content plus a swear word still go to the AI.
+ * Rubbish/abusive-only input (e.g. "fuck u") gets a calm, varied local
+ * reply (rotating by `variant` so it never repeats robotically) — never
+ * fear, never links, never a technical error, and never sent to the AI.
+ * Sentences with real content plus a swear word still go to the AI.
  */
-function abusiveOnlyReply(text: string): string | null {
+function abusiveOnlyReply(text: string, variant = 0): string | null {
   const t = text.trim()
   if (!t) return null
   if (!/[\p{L}\p{N}]/u.test(t)) {
-    return "Sorry, I didn't catch that — could you say it again?"
+    return UNCLEAR_REPLIES[Math.abs(variant) % UNCLEAR_REPLIES.length]
   }
   const words = t.toLowerCase().match(/[\p{L}]+/gu) ?? []
   const profane = words.filter((w) => PROFANE_WORDS.has(w))
@@ -149,7 +162,7 @@ function abusiveOnlyReply(text: string): string | null {
     (w) => !PROFANE_WORDS.has(w) && !FILLER_WORDS.has(w)
   )
   if (meaningful.length > 1) return null
-  return "I'm sorry if I frustrated you — I'm here to help, no hard feelings. What would you like me to do?"
+  return ABUSIVE_REPLIES[Math.abs(variant) % ABUSIVE_REPLIES.length]
 }
 
 export default function Home() {
@@ -196,6 +209,8 @@ export default function Home() {
   const sessionUserRef = React.useRef<string | null>(null)
   sessionUserRef.current = sessionUser
   const memLoadedRef = React.useRef(false)
+  // Rotates calm replies for rubbish/abusive input so they stay fresh.
+  const abusiveCountRef = React.useRef(0)
   // Abort machinery
   const abortRef = React.useRef(false)
   const stopRequestedRef = React.useRef(false)
@@ -713,18 +728,36 @@ export default function Home() {
       return
     }
 
+    // Every user message appears in chat — commands and rubbish/abusive
+    // words included (shown as sent, never swallowed).
+    const addUserBubble = () =>
+      patchActive((c) => ({
+        ...c,
+        messages: [
+          ...c.messages,
+          {
+            id: uid(),
+            role: "user" as const,
+            content: text,
+            createdAt: Date.now(),
+          },
+        ],
+        updatedAt: Date.now(),
+      }))
+
     // 1) Local command? Checked FIRST so "stop"/"quit" work mid-stream.
     const intent = detectCommand(text)
     if (intent) {
+      addUserBubble()
       runCommand(intent)
       return
     }
 
-    // 1b) Rubbish/abusive-only words: calm local apology, no AI call, no
-    // technical error — just a good, kind reply.
-    const abusiveReply = abusiveOnlyReply(text)
+    // 1b) Rubbish/abusive-only words: calm, varied local reply, no AI call.
+    const abusiveReply = abusiveOnlyReply(text, abusiveCountRef.current++)
     if (abusiveReply) {
       setChatOpen(true)
+      addUserBubble()
       runLocal(abusiveReply)
       return
     }

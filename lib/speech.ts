@@ -35,6 +35,8 @@ export function setSpeechLanguage(code: string) {
 }
 
 function ensureVoices(): Promise<SpeechSynthesisVoice[]> {
+  // Fast path after first load: keeps chunk-to-chunk transitions gapless.
+  if (voices.length > 0) return Promise.resolve(voices)
   return new Promise((resolve) => {
     if (typeof window === "undefined" || !window.speechSynthesis) {
       resolve([])
@@ -84,12 +86,15 @@ function pickVoice(list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefin
 // have been read — heard, or silently consumed while muted. New text replaces
 // the old one immediately; muting only stops the audio, never the progress.
 
-/** Steady, conversational pace — not rushed, not dragging. */
-const SPEECH_RATE = 1.0
+/** Brisk, conversational pace — continuous, without dragging pauses. */
+const SPEECH_RATE = 1.12
 /** Rough characters-per-second at the rate above, used to advance while muted. */
-const CHARS_PER_SEC = 15
-/** Browsers truncate long utterances (Chrome ~15s), so read in mouthfuls. */
-const CHUNK_MAX = 240
+const CHARS_PER_SEC = 17
+/**
+ * Browsers truncate/stall long utterances (Chrome ~15s), so read in smaller
+ * mouthfuls (~10s each) chained seamlessly — never stopping mid-sentence.
+ */
+const CHUNK_MAX = 180
 
 type SpeakingListener = (speaking: boolean) => void
 
@@ -328,8 +333,10 @@ async function pump() {
     anchorAt = Date.now()
   }
 
+  let watchdog: number | undefined
   const finish = () => {
     if (active?.utter !== utter) return
+    if (watchdog !== undefined) window.clearTimeout(watchdog)
     active = null
     cursor = Math.max(cursor, chunk.end)
     notifySpeaking()
@@ -337,6 +344,20 @@ async function pump() {
   }
   utter.onend = finish
   utter.onerror = finish
+
+  // Stall watchdog: some browsers silently stop a long utterance mid-
+  // sentence without firing onend/onerror. If this chunk runs far past its
+  // expected speaking time, cancel and move on so the reply never freezes.
+  const expectedMs = Math.min(20_000, (chunk.text.length / CHARS_PER_SEC) * 1000 + 5000)
+  watchdog = window.setTimeout(() => {
+    if (active?.utter !== utter) return
+    try {
+      window.speechSynthesis.cancel()
+    } catch {
+      /* already stopped */
+    }
+    finish()
+  }, expectedMs)
 
   try {
     // Chrome parks its own queue after long silences. Nudge it awake.

@@ -798,7 +798,10 @@ export default function Home() {
         // Voice: start talking at the first complete sentence, then feed
         // sentence-by-sentence while the rest is still streaming. This runs
         // even while muted — the reader keeps the progress cursor moving.
-        if (!spokenStarted && acc.trim().length > 12) {
+        // Buffer ~110 chars before speaking so the voice flows continuously
+        // instead of stopping mid-sentence waiting for the next tokens.
+        // (Short replies are spoken whole at flush time, below.)
+        if (!spokenStarted && acc.trim().length > 110) {
           spokenStarted = true
           spoken = speakRemainder(acc, spoken, { reset: true })
         } else if (spokenStarted && !stopRequestedRef.current) {

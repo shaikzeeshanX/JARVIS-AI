@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { Conversation } from "@/lib/types"
-import { THEMES, type ThemeId } from "@/lib/theme"
+import { THEMES, applyTheme, type ThemeId } from "@/lib/theme"
 import AccountAvatar from "@/components/AccountAvatar"
 
 function timeAgo(ts: number): string {
@@ -64,9 +64,21 @@ export default function Sidebar({
 }) {
   const [query, setQuery] = React.useState("")
   const [themeOpen, setThemeOpen] = React.useState(false)
+  // Hover/focus preview only — applied visually, committed on click-select.
+  const [previewTheme, setPreviewTheme] = React.useState<ThemeId | null>(null)
   const themeRef = React.useRef<HTMLDivElement | null>(null)
 
-  const activeTheme = THEMES.find((t) => t.id === theme) ?? THEMES[0]
+  const activeTheme =
+    THEMES.find((t) => t.id === (previewTheme ?? theme)) ?? THEMES[0]
+
+  // Closing the picker without selecting reverts any preview to the
+  // committed theme, so the applied theme stays stable until a click
+  // explicitly selects (commits) a new one.
+  React.useEffect(() => {
+    if (themeOpen) return
+    if (previewTheme && previewTheme !== theme) applyTheme(theme)
+    if (previewTheme) setPreviewTheme(null)
+  }, [themeOpen, previewTheme, theme])
 
   React.useEffect(() => {
     if (collapsed) setThemeOpen(false)
@@ -310,13 +322,23 @@ export default function Sidebar({
                 id="sidebar-theme-menu"
                 role="listbox"
                 aria-label="Choose theme"
+                onMouseLeave={() => {
+                  // Leaving the list without selecting: revert the preview
+                  // back to the committed theme (stable until click-select).
+                  if (previewTheme && previewTheme !== theme) applyTheme(theme)
+                  setPreviewTheme(null)
+                }}
                 className="absolute bottom-full left-0 right-0 z-40 mb-2 overflow-hidden rounded-xl border border-edge bg-panel p-1 shadow-2xl animate-fade-up"
               >
                 <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink-500">
                   Choose theme
                 </div>
                 {THEMES.map((t) => {
-                  const active = theme === t.id
+                  const active = (previewTheme ?? theme) === t.id
+                  const preview = () => {
+                    setPreviewTheme(t.id)
+                    applyTheme(t.id)
+                  }
                   return (
                     <button
                       key={t.id}
@@ -324,8 +346,12 @@ export default function Sidebar({
                       role="option"
                       aria-selected={active}
                       title={t.description}
+                      onMouseEnter={preview}
+                      onFocus={preview}
                       onClick={() => {
+                        // Click = select: commit + persist, then close.
                         onThemeChange(t.id)
+                        setPreviewTheme(null)
                         setThemeOpen(false)
                       }}
                       className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${

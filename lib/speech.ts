@@ -287,13 +287,30 @@ async function pump() {
     return
   }
 
-  const utter = new SpeechSynthesisUtterance(chunk.text)
-  const voice = pickVoice(list)
-  if (voice) utter.voice = voice
-  utter.lang = voice?.lang || speechLanguage
-  utter.rate = SPEECH_RATE
-  utter.pitch = 1
-  utter.volume = speechVolume
+  let utter: SpeechSynthesisUtterance
+  try {
+    utter = new SpeechSynthesisUtterance(chunk.text)
+    const voice = pickVoice(list)
+    try {
+      // Some browsers/extensions return voice objects that fail WebIDL
+      // conversion here (stale or cross-realm lists). Never let that crash
+      // the reader — fall back to speaking with just the language tag.
+      if (voice) utter.voice = voice
+    } catch {
+      /* speak without an explicit voice; lang below still applies */
+    }
+    utter.lang = voice?.lang || speechLanguage
+    utter.rate = SPEECH_RATE
+    utter.pitch = 1
+    utter.volume = speechVolume
+  } catch {
+    // Never stall the reader (or surface an unhandled rejection) if an
+    // utterance cannot be built — skip this chunk and continue.
+    starting = false
+    cursor = Math.max(cursor, chunk.end)
+    void pump()
+    return
+  }
 
   active = { utter, chunkStart: chunk.start, chunkEnd: chunk.end }
   anchorCursor = chunk.start

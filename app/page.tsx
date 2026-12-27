@@ -131,11 +131,42 @@ const FILLER_WORDS = new Set([
   "hello",
 ])
 
+/**
+ * Rude/frustrated words beyond strong profanity — insults and venting
+ * phrasing. Any of these with little real content gets a calm reply.
+ */
+const RUDE_WORDS = new Set([
+  "stupid",
+  "idiot",
+  "idiotic",
+  "moron",
+  "dumb",
+  "fool",
+  "foolish",
+  "useless",
+  "trash",
+  "garbage",
+  "suck",
+  "sucks",
+  "sucky",
+  "hate",
+  "annoying",
+  "irritating",
+  "frustrating",
+  "wtf",
+  "stfu",
+  "damn",
+  "hell",
+  "bloody",
+  "shutup",
+])
 const ABUSIVE_REPLIES = [
   "I'm sorry — I hear you. Let's reset this moment: what can I help you with right now?",
   "That sounded frustrating, and I'm sorry. Tell me what you needed and I'll try again properly.",
   "No hard feelings here. What were you trying to get done? I'll focus on that.",
   "You're right to expect better from me. Give me another go — what did you want to ask?",
+  "Easy — no anger from my side. I'm still here to help; what do you need?",
+  "I hear the frustration, sorry about that. Give me a chance to make it right — what's the task?",
 ]
 const UNCLEAR_REPLIES = [
   "Sorry, I didn't catch that — could you say it again?",
@@ -143,9 +174,24 @@ const UNCLEAR_REPLIES = [
   "I didn't quite get that — one more time, please?",
 ]
 
+function isGibberishWords(words: string[]): boolean {
+  if (words.length === 0) return false
+  // Same token repeated over and over ("blah blah blah blah").
+  if (words.length >= 4 && new Set(words).size === 1) return true
+  if (words.length > 3) return false
+  const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+  return words.some((w) => {
+    if (w.length >= 4 && ROWS.some((row) => row.includes(w))) return true
+    if (w.length >= 8 && !/[aeiou]/.test(w)) return true
+    if (/(.)\1{3,}/.test(w)) return true
+    return false
+  })
+}
+
 /**
- * Rubbish/abusive-only input (e.g. "fuck u") gets a calm, varied local
- * reply (rotating by `variant` so it never repeats robotically) — never
+ * Rubbish/rude input in ANY phrasing — profanity, insults, venting, or
+ * gibberish (e.g. "fuck u", "you are stupid", "asdfghjkl") — gets a calm,
+ * varied local reply (rotating by `variant`): never angry back, never
  * fear, never links, never a technical error, and never sent to the AI.
  * Sentences with real content plus a swear word still go to the AI.
  */
@@ -156,10 +202,16 @@ function abusiveOnlyReply(text: string, variant = 0): string | null {
     return UNCLEAR_REPLIES[Math.abs(variant) % UNCLEAR_REPLIES.length]
   }
   const words = t.toLowerCase().match(/[\p{L}]+/gu) ?? []
-  const profane = words.filter((w) => PROFANE_WORDS.has(w))
-  if (profane.length === 0) return null
+  if (isGibberishWords(words)) {
+    return UNCLEAR_REPLIES[Math.abs(variant) % UNCLEAR_REPLIES.length]
+  }
+  const rude = words.filter(
+    (w) => PROFANE_WORDS.has(w) || RUDE_WORDS.has(w)
+  )
+  if (rude.length === 0) return null
   const meaningful = words.filter(
-    (w) => !PROFANE_WORDS.has(w) && !FILLER_WORDS.has(w)
+    (w) =>
+      !PROFANE_WORDS.has(w) && !RUDE_WORDS.has(w) && !FILLER_WORDS.has(w)
   )
   if (meaningful.length > 1) return null
   return ABUSIVE_REPLIES[Math.abs(variant) % ABUSIVE_REPLIES.length]

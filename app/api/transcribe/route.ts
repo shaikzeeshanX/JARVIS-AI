@@ -89,7 +89,8 @@ export async function POST(req: NextRequest) {
 
   const apiKey = cleanApiKey(process.env.OPENAI_API_KEY)
   if (!apiKey) {
-    return json({ error: "No AI provider key is configured for voice input." }, 503)
+    console.error("Transcribe unavailable: no provider key configured (server-side)")
+    return json({ error: "Voice input isn't available right now — please type your message instead." }, 503)
   }
 
   const base = cleanEnv(process.env.OPENAI_BASE_URL)
@@ -141,7 +142,7 @@ export async function POST(req: NextRequest) {
       if (!upstream.ok) {
         console.error("Transcription provider error:", upstream.status, providerErrorMessage(data, upstream.status))
         return json(
-          { error: `Couldn't transcribe the recording: ${providerErrorMessage(data, upstream.status)}` },
+          { error: "Sorry, I couldn't transcribe that recording. Please try again." },
           502
         )
       }
@@ -163,7 +164,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (!base) {
-      return json({ error: "Voice transcription needs an OpenAI-compatible base URL or Gemini." }, 503)
+      console.error("Transcribe unavailable: no provider base URL configured (server-side)")
+      return json({ error: "Voice input isn't available right now — please type your message instead." }, 503)
     }
 
     // OpenAI-compatible providers (OpenAI, Groq, ...): /audio/transcriptions.
@@ -186,7 +188,7 @@ export async function POST(req: NextRequest) {
     if (!upstream.ok) {
       console.error("Transcription provider error:", upstream.status, providerErrorMessage(data, upstream.status))
       return json(
-        { error: `Couldn't transcribe the recording: ${providerErrorMessage(data, upstream.status)}` },
+        { error: "Sorry, I couldn't transcribe that recording. Please try again." },
         502
       )
     }
@@ -198,10 +200,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("Transcription request failed:", err)
     return json(
-      {
-        error:
-          "Couldn't reach the speech provider. Check your connection and try again.",
-      },
+      { error: "Sorry, voice input hit a snag — please try again in a moment." },
       502
     )
   }

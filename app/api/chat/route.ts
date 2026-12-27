@@ -163,6 +163,14 @@ function buildSystemPrompt(
   return systemPrompt
 }
 
+/**
+ * The ONLY error text users ever see for AI failures: short, apologetic and
+ * free of providers, models, env vars, URLs or HTTP codes. Full technical
+ * detail goes to server logs (console.error) only.
+ */
+const FRIENDLY_AI_ERROR =
+  "Sorry — I couldn't reply just now. Please try again in a moment."
+
 function textError(message: string, status: number, mode: string): Response {
   return new Response(message, {
     status,
@@ -266,7 +274,7 @@ export async function POST(req: NextRequest) {
       // auto mode may still have a cloud key to fall back on.
       if (!(apiKey && engine === "auto")) {
         console.error("Ollama unavailable:", message)
-        return textError(message, 503, "offline")
+        return textError(FRIENDLY_AI_ERROR, 503, "offline")
       }
       console.error("Ollama unavailable, falling back to OpenAI:", message)
     }
@@ -278,13 +286,8 @@ export async function POST(req: NextRequest) {
     const detail = status.reachable
       ? `Ollama is running at ${status.baseUrl}, but the model "${ollamaModel()}" is unavailable.`
       : `Ollama is not reachable at ${status.baseUrl}.`
-    return textError(
-      `No AI engine is available. ${detail} ` +
-        `Start Ollama with "ollama serve" and run "ollama pull ${ollamaModel()}", ` +
-        `or set OPENAI_API_KEY in your deployment's environment variables.`,
-      503,
-      "offline"
-    )
+    console.error("No AI engine available:", detail)
+    return textError(FRIENDLY_AI_ERROR, 503, "offline")
   }
 
   const model = cleanEnv(process.env.OPENAI_MODEL) || "gpt-4o-mini"
@@ -312,14 +315,10 @@ export async function POST(req: NextRequest) {
 
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text().catch(() => "")
-      console.error("OpenAI error:", upstream.status, detail)
-      return textError(
-        `The cloud AI provider rejected the request (HTTP ${upstream.status}). ` +
-          `Check OPENAI_API_KEY, OPENAI_MODEL ("${model}") and OPENAI_BASE_URL ("${cloudBase}") ` +
-          `in your Vercel environment variables.`,
-        502,
-        "offline"
-      )
+      // Technical detail (status/model/base) is logged server-side only —
+      // the user sees a short apology, never internals or links.
+      console.error("Cloud AI error:", upstream.status, detail, { model, cloudBase })
+      return textError(FRIENDLY_AI_ERROR, 502, "offline")
     }
 
     // Pass OpenAI's SSE stream through, stripping the "data: " framing and
@@ -362,10 +361,6 @@ export async function POST(req: NextRequest) {
     })
   } catch (err) {
     console.error("Chat request failed:", err)
-    return textError(
-      "Could not reach the cloud AI provider. Check your internet connection, or switch to the local Ollama engine.",
-      502,
-      "offline"
-    )
+    return textError(FRIENDLY_AI_ERROR, 502, "offline")
   }
 }

@@ -83,6 +83,75 @@ async function readError(res: Response): Promise<string> {
   return raw
 }
 
+const PROFANE_WORDS = new Set([
+  "fuck",
+  "fucking",
+  "fucked",
+  "fucker",
+  "motherfucker",
+  "shit",
+  "shitty",
+  "bitch",
+  "bitchy",
+  "bastard",
+  "asshole",
+  "arsehole",
+  "dick",
+  "dickhead",
+  "cunt",
+  "piss",
+])
+const FILLER_WORDS = new Set([
+  "you",
+  "u",
+  "your",
+  "yours",
+  "me",
+  "it",
+  "this",
+  "that",
+  "the",
+  "a",
+  "an",
+  "to",
+  "for",
+  "of",
+  "is",
+  "are",
+  "was",
+  "were",
+  "will",
+  "just",
+  "please",
+  "very",
+  "really",
+  "so",
+  "hey",
+  "hi",
+  "hello",
+])
+
+/**
+ * Rubbish/abusive-only input (e.g. "fuck u") gets a calm local apology —
+ * never fear, never links, never a technical error, and never sent to the
+ * AI. Sentences with real content plus a swear word still go to the AI.
+ */
+function abusiveOnlyReply(text: string): string | null {
+  const t = text.trim()
+  if (!t) return null
+  if (!/[\p{L}\p{N}]/u.test(t)) {
+    return "Sorry, I didn't catch that — could you say it again?"
+  }
+  const words = t.toLowerCase().match(/[\p{L}]+/gu) ?? []
+  const profane = words.filter((w) => PROFANE_WORDS.has(w))
+  if (profane.length === 0) return null
+  const meaningful = words.filter(
+    (w) => !PROFANE_WORDS.has(w) && !FILLER_WORDS.has(w)
+  )
+  if (meaningful.length > 1) return null
+  return "I'm sorry if I frustrated you — I'm here to help, no hard feelings. What would you like me to do?"
+}
+
 export default function Home() {
   const [conversations, setConversations] = React.useState<Conversation[]>([])
   const [activeId, setActiveId] = React.useState<string | null>(null)
@@ -651,6 +720,15 @@ export default function Home() {
       return
     }
 
+    // 1b) Rubbish/abusive-only words: calm local apology, no AI call, no
+    // technical error — just a good, kind reply.
+    const abusiveReply = abusiveOnlyReply(text)
+    if (abusiveReply) {
+      setChatOpen(true)
+      runLocal(abusiveReply)
+      return
+    }
+
     if (!active || busy) return
 
     setChatOpen(true)
@@ -838,14 +916,18 @@ export default function Home() {
         }
       }
     } catch (err) {
+      // Users only ever see a short apology — never provider names, model
+      // names, env vars, URLs or HTTP codes (those stay in server logs).
+      const rawMessage =
+        err instanceof Error && err.message ? err.message.slice(0, 300) : ""
       const message =
-        err instanceof Error && err.message
-          ? err.message.slice(0, 300)
-          : "Something went wrong. Please try again."
+        /^sorry/i.test(rawMessage) || /^i couldn't/i.test(rawMessage)
+          ? rawMessage
+          : "Sorry — I couldn't reply just now. Please try again in a moment."
       patchActive((c) => ({
         ...c,
         messages: c.messages.map((m) =>
-          m.id === assistantId ? { ...m, content: `⚠ ${message}` } : m
+          m.id === assistantId ? { ...m, content: message } : m
         ),
       }))
     } finally {

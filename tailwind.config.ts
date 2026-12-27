@@ -58,12 +58,19 @@ const config: Config = {
           "0%, 100%": { transform: "scale(1)" },
           "50%": { transform: "scale(1.05)" },
         },
+        // While the USER is speaking: gentle zoom in/out breathing, active
+        // only during their voice — perfectly still otherwise.
+        voice: {
+          "0%, 100%": { transform: "scale(1)" },
+          "50%": { transform: "scale(1.045)" },
+        },
       },
       animation: {
         "fade-up": "fade-up 0.35s ease-out both",
         "pulse-soft": "pulse-soft 2.2s ease-in-out infinite",
         breathe: "breathe 1.5s ease-in-out infinite",
         speak: "speak 0.9s ease-in-out infinite",
+        voice: "voice 0.9s ease-in-out infinite",
       },
     },
   },

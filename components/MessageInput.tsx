@@ -33,9 +33,10 @@ import { detectCommand } from "@/lib/commands"
  * across turns and even while he replies. When you finish a sentence (short
  * silence) it transcribes + answers automatically. It NEVER turns itself
  * off: listening ends only when you tap the mic again or say an end phrase
- * ("stop chat", "end voice", "end vc", "stop"). While JARVIS is speaking,
- * only those stop/end words barge in; speech heard while he is generating
- * is queued and delivered the moment he finishes.
+ * ("stop chat", "end voice", "end vc", "stop"). If you speak while JARVIS
+ * is speaking, he stops mid-sentence and your words become the next turn
+ * (barge-in; echoes of his own voice are ignored). Speech heard while he
+ * is generating is queued and delivered the moment he finishes.
  */
 
 type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
@@ -43,7 +44,8 @@ type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
 const SILENCE_MS = 1000
 const NO_SPEECH_RESTART_MS = 12_000
 const MAX_UTTERANCE_MS = 25_000
-const SPEECH_LEVEL = 0.012
+const SPEECH_LEVEL = 0.016
+const MIN_VOICED_MS = 240
 
 export default function MessageInput({
   onSend,
@@ -55,6 +57,7 @@ export default function MessageInput({
   speaking = false,
   onListeningChange,
   onVoiceLevel,
+  lastAssistantText = "",
   voiceOn,
   uploading,
   uploadError,
@@ -82,6 +85,8 @@ export default function MessageInput({
   onListeningChange?: (active: boolean) => void
   /** Live mic level 0..1 while speaking (drives calm light-blue brightening). */
   onVoiceLevel?: (level: number) => void
+  /** Latest JARVIS reply text — used to spot mic echo during barge-in. */
+  lastAssistantText?: string
   /** Selected assistant language code, forwarded to voice transcription. */
   language?: string
 }) {
@@ -123,6 +128,8 @@ export default function MessageInput({
   listeningChangeRef.current = onListeningChange
   const voiceLevelChangeRef = React.useRef(onVoiceLevel)
   voiceLevelChangeRef.current = onVoiceLevel
+  const lastAssistantRef = React.useRef(lastAssistantText)
+  lastAssistantRef.current = lastAssistantText
   const lastLevelSentRef = React.useRef(0)
 
   // Continuous listening: the mic stream stays open until the user turns it
@@ -142,6 +149,10 @@ export default function MessageInput({
   const lastSoundAtRef = React.useRef(0)
   const hasSpeechRef = React.useRef(false)
   const smoothedLevelRef = React.useRef(0)
+  const voicedPollsRef = React.useRef(0)
+  const voicedMsRef = React.useRef(0)
+  const chunkOverlappedSpeechRef = React.useRef(false)
+  const lastSpeakingAtRef = React.useRef(0)
   const discardChunkRef = React.useRef(false)
   // Speech captured while JARVIS is generating — delivered when he finishes.
   const pendingRef = React.useRef<string | null>(null)
@@ -299,6 +310,25 @@ export default function MessageInput({
     return intent?.kind === "stop" || intent?.kind === "logout"
   }
 
+  /**
+   * True when transcribed text is very likely JARVIS's own voice echoing
+   * back into the mic: a word-for-word chunk of his current reply.
+   */
+  function looksLikeEcho(text: string): boolean {
+    const last = lastAssistantRef.current
+    if (!last) return false
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    const t = norm(text)
+    const a = norm(last)
+    if (!t || !a || t.length < 12) return false
+    return a.includes(t)
+  }
+
   function monitorUtterance(rec: MediaRecorder) {
     // Capture never pauses while listening is on — even during JARVIS's
     // reply. Completed utterances are routed in handleRecorderStop
@@ -306,6 +336,10 @@ export default function MessageInput({
     // is speaking so the mic never loops his own voice back).
     if (recorderRef.current !== rec || processingRef.current) return
     const now = Date.now()
+    if (speakingRef.current) {
+      chunkOverlappedSpeechRef.current = true
+      lastSpeakingAtRef.current = now
+    }
     const analyser = analyserRef.current
     if (analyser) {
       // Smooth the level so quiet voices register steadily and lone clicks
@@ -314,8 +348,14 @@ export default function MessageInput({
       const lvl = smoothedLevelRef.current
       notifyVoiceLevel(lvl)
       if (lvl > SPEECH_LEVEL) {
-        hasSpeechRef.current = true
+        voicedPollsRef.current += 1
+        voicedMsRef.current += 120
         lastSoundAtRef.current = now
+        // Require sustained voicing (~2 polls) before counting as speech,
+        // so noise spikes and clicks never trigger a fake turn.
+        if (voicedPollsRef.current >= 2) hasSpeechRef.current = true
+      } else {
+        voicedPollsRef.current = 0
       }
       if (hasSpeechRef.current && now - lastSoundAtRef.current >= SILENCE_MS) {
         finishUtterance(false)
@@ -356,6 +396,9 @@ export default function MessageInput({
       discardChunkRef.current = false
       hasSpeechRef.current = false
       smoothedLevelRef.current = 0
+      voicedPollsRef.current = 0
+      voicedMsRef.current = 0
+      chunkOverlappedSpeechRef.current = false
       utteranceStartRef.current = Date.now()
       lastSoundAtRef.current = Date.now()
       rec.ondataavailable = (e) => {
@@ -419,7 +462,12 @@ export default function MessageInput({
 
     const mime = rec.mimeType || chunks[0]?.type || "audio/webm"
     const blob = new Blob(chunks, { type: mime })
-    if (blob.size < 1200) {
+    if (
+      blob.size < 1200 ||
+      (analyserRef.current && voicedMsRef.current < MIN_VOICED_MS)
+    ) {
+      // Too little real voicing (click/noise blip) — never transcribe it,
+      // so room noise can't hallucinate fake user words.
       if (listeningRef.current) {
         setMicState("paused")
         scheduleResume(300)
@@ -464,10 +512,24 @@ export default function MessageInput({
         sendLine(text)
         sentNow = true
       } else if (!valueRef.current.trim()) {
-        if (speakingRef.current) {
-          // JARVIS is talking: only stop/end words barge in (handled
-          // above). Other audio here is discarded so his own voice,
-          // picked up by the mic, can never loop back as a new turn.
+        const heardDuringSpeech = speakingRef.current || chunkOverlappedSpeechRef.current
+        const isEcho =
+          looksLikeEcho(text) &&
+          (chunkOverlappedSpeechRef.current ||
+            Date.now() - lastSpeakingAtRef.current < 20_000)
+        if (isEcho) {
+          // JARVIS heard his own voice through the speakers — discard it
+          // silently so he never takes words by himself or loops replies.
+        } else if (heardDuringSpeech) {
+          // Barge-in: the user talks over JARVIS's spoken reply. Stop his
+          // speech/generation at once and queue the user's words as the
+          // next turn (delivered by the effect below the moment he stops).
+          // Stop/end phrases were already handled above.
+          const words = text.trim().split(/\s+/).filter(Boolean)
+          if (words.length >= 2) {
+            sendLine("stop")
+            pendingRef.current = text
+          }
         } else if (busyRef.current) {
           // Still generating his reply: hold the line and deliver it the
           // moment he finishes (see the busy/speaking effect above).
@@ -479,6 +541,12 @@ export default function MessageInput({
           setValue("")
           if (textareaRef.current) textareaRef.current.style.height = "auto"
         }
+      } else if (
+        looksLikeEcho(text) &&
+        (chunkOverlappedSpeechRef.current ||
+          Date.now() - lastSpeakingAtRef.current < 20_000)
+      ) {
+        // Echo of JARVIS's own voice while dictating — don't append it.
       } else {
         // Composer already has a draft = dictation mode: append, don't send.
         setValue((prev) => `${prev} ${text}`.trim())
@@ -556,6 +624,7 @@ export default function MessageInput({
   React.useEffect(() => {
     busyRef.current = busy
     speakingRef.current = speaking
+    if (speaking) lastSpeakingAtRef.current = Date.now()
     if (!listeningRef.current || processingRef.current) return
     if (!busy && !speaking && pendingRef.current) {
       const text = pendingRef.current

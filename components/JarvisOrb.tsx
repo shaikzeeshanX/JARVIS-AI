@@ -37,20 +37,21 @@ export default function JarvisOrb({
   zoom?: number
 }) {
   const userSpeaking = listening && voiceLevel > 0.12
-  const pulse = speaking ? "animate-speak" : busy ? "animate-breathe" : ""
+  // Zoom animation runs ONLY while the user's voice is coming in; at all
+  // other times the cube sits perfectly still in place.
+  const pulse = userSpeaking
+    ? "animate-voice"
+    : speaking
+      ? "animate-speak"
+      : busy
+        ? "animate-breathe"
+        : ""
   return (
     <div
       className={`relative overflow-hidden ${fill ? "h-full w-full" : "shrink-0"}`}
       style={fill ? undefined : { width: size, height: size }}
     >
-      <div
-        className={`h-full w-full origin-center transition-transform duration-150 ease-out will-change-transform ${pulse}`}
-        style={
-          listening
-            ? { transform: `scale(${1 + Math.max(0, Math.min(1, voiceLevel)) * 0.04})` }
-            : undefined
-        }
-      >
+      <div className={`h-full w-full origin-center will-change-transform ${pulse}`}>
         <SquishCube
           color={
             listening

@@ -1191,6 +1191,11 @@ export default function Home() {
                 if (!active) setVoiceLevel(0)
               }}
               onVoiceLevel={setVoiceLevel}
+              lastAssistantText={
+                [...(active?.messages ?? [])]
+                  .reverse()
+                  .find((m) => m.role === "assistant")?.content ?? ""
+              }
               voiceOn={voiceOn}
               uploading={uploading}
               uploadError={uploadError}

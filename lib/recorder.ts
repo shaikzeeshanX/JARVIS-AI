@@ -150,6 +150,32 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary)
 }
 
+/**
+ * Boost quiet recordings so the transcription model can actually hear them.
+ * Laptop/cheap mics often record very low; RMS-normalize loudness toward a
+ * typical speech level (capped), never letting peaks clip.
+ */
+function normalizeLevel(samples: Float32Array): void {
+  let sumSq = 0
+  let peak = 0
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i]
+    sumSq += s * s
+    const a = Math.abs(s)
+    if (a > peak) peak = a
+  }
+  if (samples.length === 0 || peak === 0) return
+  const rms = Math.sqrt(sumSq / samples.length)
+  if (rms === 0) return
+  const rmsGain = 0.16 / rms
+  const peakGain = 0.95 / peak
+  const gain = Math.max(1, Math.min(rmsGain, peakGain, 12))
+  if (gain <= 1.001) return
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.max(-1, Math.min(1, samples[i] * gain))
+  }
+}
+
 /** Decode any recorded clip into a 16 kHz mono WAV and return it as base64. */
 export async function blobToWavBase64(blob: Blob): Promise<string> {
   if (typeof window === "undefined") throw new Error("Audio processing is unavailable.")
@@ -192,5 +218,6 @@ export async function blobToWavBase64(blob: Blob): Promise<string> {
   }
 
   if (!samples) samples = mixToMono(decoded, targetRate)
+  normalizeLevel(samples)
   return arrayBufferToBase64(encodeWav(samples, targetRate))
 }

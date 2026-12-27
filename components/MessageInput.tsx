@@ -43,7 +43,7 @@ type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
 const SILENCE_MS = 1000
 const NO_SPEECH_RESTART_MS = 12_000
 const MAX_UTTERANCE_MS = 25_000
-const SPEECH_LEVEL = 0.022
+const SPEECH_LEVEL = 0.012
 
 export default function MessageInput({
   onSend,
@@ -141,6 +141,7 @@ export default function MessageInput({
   const utteranceStartRef = React.useRef(0)
   const lastSoundAtRef = React.useRef(0)
   const hasSpeechRef = React.useRef(false)
+  const smoothedLevelRef = React.useRef(0)
   const discardChunkRef = React.useRef(false)
   // Speech captured while JARVIS is generating — delivered when he finishes.
   const pendingRef = React.useRef<string | null>(null)
@@ -244,7 +245,7 @@ export default function MessageInput({
   function notifyVoiceLevel(rawLevel: number) {
     const cb = voiceLevelChangeRef.current
     if (!cb || !mountedRef.current) return
-    const level = Math.max(0, Math.min(1, (rawLevel - 0.02) / 0.22))
+    const level = Math.max(0, Math.min(1, (rawLevel - 0.006) / 0.15))
     const prev = lastLevelSentRef.current
     if (level === 0) {
       if (prev === 0) return
@@ -307,7 +308,10 @@ export default function MessageInput({
     const now = Date.now()
     const analyser = analyserRef.current
     if (analyser) {
-      const lvl = currentLevel()
+      // Smooth the level so quiet voices register steadily and lone clicks
+      // / key taps don't count as speech.
+      smoothedLevelRef.current = smoothedLevelRef.current * 0.55 + currentLevel() * 0.45
+      const lvl = smoothedLevelRef.current
       notifyVoiceLevel(lvl)
       if (lvl > SPEECH_LEVEL) {
         hasSpeechRef.current = true
@@ -351,6 +355,7 @@ export default function MessageInput({
       recorderRef.current = rec
       discardChunkRef.current = false
       hasSpeechRef.current = false
+      smoothedLevelRef.current = 0
       utteranceStartRef.current = Date.now()
       lastSoundAtRef.current = Date.now()
       rec.ondataavailable = (e) => {

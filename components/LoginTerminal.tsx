@@ -39,6 +39,7 @@ type LineKind =
   | "white"
   | "warn"
   | "success"
+  | "fastfetch"
 
 type TermLine = { text: string; kind?: LineKind }
 
@@ -51,6 +52,7 @@ const CLASSES: Record<LineKind, string> = {
   white: "text-white",
   warn: "text-orange-400",
   success: "text-emerald-400",
+  fastfetch: "text-white",
 }
 
 /* ─────────────────────── JARVIS STAR REACTOR ─────────────────────── */
@@ -467,12 +469,10 @@ function GateScreen({
     }
 
     if (lower === "fastfetch" || lower === "neofetch") {
+      // Hidden by default — the star reactor appears only on request.
       push(
         { text: raw.trim(), kind: "cmd" },
-        {
-          text: "JARVIS star reactor is displayed above — all systems nominal.",
-          kind: "ok",
-        }
+        { text: "", kind: "fastfetch" }
       )
       return
     }
@@ -909,15 +909,7 @@ function GateScreen({
       screenRef={scrollRef}
       onScreenClick={() => inputRef.current?.focus()}
     >
-      <JarvisFastfetch
-        status={
-          currentUser
-            ? startHint === "switch"
-              ? "SWITCH ACCOUNT · SECURE"
-              : "ACCOUNT LINKED · SECURE"
-            : "AWAITING ACCOUNT"
-        }
-      />
+      {/* fastfetch hidden by default — type fastfetch to show it */}
 
       {/* Boot / intro */}
       {currentUser ? (
@@ -1012,17 +1004,30 @@ function GateScreen({
 
       {/* Command history / output */}
       <div className="space-y-0.5">
-        {lines.map((l, i) => (
-          <div
-            key={i}
-            className={`whitespace-pre-wrap break-words ${
-              l.kind ? CLASSES[l.kind] : "text-white"
-            }`}
-          >
-            {l.kind === "cmd" && <Prompt user={promptUser} host={promptHost} />}
-            {l.text}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.kind === "fastfetch" ? (
+            <JarvisFastfetch
+              key={i}
+              status={
+                currentUser
+                  ? startHint === "switch"
+                    ? "SWITCH ACCOUNT · SECURE"
+                    : "ACCOUNT LINKED · SECURE"
+                  : "AWAITING ACCOUNT"
+              }
+            />
+          ) : (
+            <div
+              key={i}
+              className={`whitespace-pre-wrap break-words ${
+                l.kind ? CLASSES[l.kind] : "text-white"
+              }`}
+            >
+              {l.kind === "cmd" && <Prompt user={promptUser} host={promptHost} />}
+              {l.text}
+            </div>
+          )
+        )}
       </div>
 
       {/* Live prompt */}
@@ -1101,6 +1106,16 @@ function LockScreen({
     setValue("")
     if (!pwd) return
 
+    // Easter egg: show fastfetch instead of counting it as a password try.
+    const probe = pwd.trim().toLowerCase()
+    if (probe === "fastfetch" || probe === "neofetch") {
+      push(
+        { text: "fastfetch", kind: "cmd" },
+        { text: "", kind: "fastfetch" }
+      )
+      return
+    }
+
     push({
       text: `Enter your Jarvis password: ${"•".repeat(Math.min(pwd.length, 20))}`,
       kind: "cmd",
@@ -1178,7 +1193,7 @@ function LockScreen({
       screenRef={scrollRef}
       onScreenClick={() => inputRef.current?.focus()}
     >
-      <JarvisFastfetch status="LOCKED · SECURE" />
+      {/* fastfetch hidden by default — type fastfetch to show it */}
 
       {/* Welcome */}
       <div className="mb-3 space-y-0.5">
@@ -1196,17 +1211,21 @@ function LockScreen({
 
       {/* Previous attempts / messages */}
       <div className="space-y-0.5">
-        {lines.map((l, i) => (
-          <div
-            key={i}
-            className={`whitespace-pre-wrap break-words ${
-              l.kind ? CLASSES[l.kind] : "text-white"
-            }`}
-          >
-            {l.kind === "cmd" && <Prompt user={username} host="jarvis" />}
-            {l.text}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.kind === "fastfetch" ? (
+            <JarvisFastfetch key={i} status="LOCKED · SECURE" />
+          ) : (
+            <div
+              key={i}
+              className={`whitespace-pre-wrap break-words ${
+                l.kind ? CLASSES[l.kind] : "text-white"
+              }`}
+            >
+              {l.kind === "cmd" && <Prompt user={username} host="jarvis" />}
+              {l.text}
+            </div>
+          )
+        )}
       </div>
 
       {/* Live password prompt */}
@@ -1295,6 +1314,16 @@ function ResetScreen({
     setValue("")
     if (!pwd) return
 
+    // Easter egg: show fastfetch instead of treating it as a password.
+    const probe = pwd.trim().toLowerCase()
+    if (probe === "fastfetch" || probe === "neofetch") {
+      push(
+        { text: "fastfetch", kind: "cmd" },
+        { text: "", kind: "fastfetch" }
+      )
+      return
+    }
+
     if (!token) {
       push({
         text: "This reset link is invalid or missing. Go back and request a new one.",
@@ -1367,7 +1396,7 @@ function ResetScreen({
       screenRef={scrollRef}
       onScreenClick={() => inputRef.current?.focus()}
     >
-      <JarvisFastfetch status="PASSWORD RESET · SECURE" />
+      {/* fastfetch hidden by default — type fastfetch to show it */}
 
       <div className="mb-3 space-y-0.5">
         <div className="text-[17px] font-bold tracking-wide text-[#4a9eff]">
@@ -1386,17 +1415,21 @@ function ResetScreen({
       </div>
 
       <div className="space-y-0.5">
-        {lines.map((l, i) => (
-          <div
-            key={i}
-            className={`whitespace-pre-wrap break-words ${
-              l.kind ? CLASSES[l.kind] : "text-white"
-            }`}
-          >
-            {l.kind === "cmd" && <Prompt user="jarvis" host="reset" />}
-            {l.text}
-          </div>
-        ))}
+        {lines.map((l, i) =>
+          l.kind === "fastfetch" ? (
+            <JarvisFastfetch key={i} status="PASSWORD RESET · SECURE" />
+          ) : (
+            <div
+              key={i}
+              className={`whitespace-pre-wrap break-words ${
+                l.kind ? CLASSES[l.kind] : "text-white"
+              }`}
+            >
+              {l.kind === "cmd" && <Prompt user="jarvis" host="reset" />}
+              {l.text}
+            </div>
+          )
+        )}
       </div>
 
       {token && (

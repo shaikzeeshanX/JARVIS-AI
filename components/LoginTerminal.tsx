@@ -379,7 +379,7 @@ const HELP_LINES: TermLine[] = [
   },
   { text: "      sign in to an existing account", kind: "dim" },
   { text: "  reset password <your-gmail>  ·  forgot password <your-gmail>", kind: "white" },
-  { text: "      email a secure reset link (expires in 15 minutes)", kind: "dim" },
+  { text: "      email a secure reset link (expires in 30 minutes)", kind: "dim" },
   { text: "  fastfetch  · show the JARVIS star reactor", kind: "white" },
   { text: "  clear      · clear the terminal screen", kind: "white" },
   { text: "  whoami     · show the current terminal user", kind: "white" },
@@ -543,7 +543,7 @@ function GateScreen({
           kind: "warn",
         },
         {
-          text: "Emails a secure reset link — expires in 15 minutes, works once.",
+          text: "Emails a secure reset link — expires in 30 minutes, works once.",
           kind: "dim",
         }
       )
@@ -571,7 +571,7 @@ function GateScreen({
           kind: "ok",
         },
         {
-          text: "It expires in 15 minutes and works once — also check spam.",
+          text: "It expires in 30 minutes and works once — also check spam.",
           kind: "dim",
         }
       )
@@ -1380,7 +1380,7 @@ function ResetScreen({
         </div>
         <div className="text-slate-500">
           {token
-            ? "This link works once and expires in 15 minutes. You will sign in with the new password afterwards."
+            ? "This link works once and expires in 30 minutes. You will sign in with the new password afterwards."
             : ""}
         </div>
       </div>
@@ -1423,7 +1423,7 @@ function ResetScreen({
       )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-        <span>Exact password, case-sensitive · link works once, expires in 15 minutes</span>
+        <span>Exact password, case-sensitive · link works once, expires in 30 minutes</span>
         <button
           type="button"
           onClick={onDone}

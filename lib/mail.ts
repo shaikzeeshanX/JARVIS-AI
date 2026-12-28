@@ -377,7 +377,7 @@ export async function sendPasswordResetEmail({
     "",
     "We received a request to reset your JARVIS password.",
     "",
-    "Choose a new password here (link expires in 15 minutes, single use):",
+    "Choose a new password here (link expires in 30 minutes, single use):",
     resetUrl,
     "",
     "If you did not request this, ignore this email — your password stays the same.",
@@ -404,7 +404,7 @@ export async function sendPasswordResetEmail({
                   <a href="${resetUrl}" style="display:inline-block;background:#38e8ff;color:#06101c;text-decoration:none;font-weight:700;font-size:15px;padding:13px 24px;border-radius:12px;">Choose a new password →</a>
                 </p>
                 <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#8fa3bd;">
-                  This link expires in 15 minutes and works once. If you did not request it, ignore this email — your password stays the same.
+                  This link expires in 30 minutes and works once. If you did not request it, ignore this email — your password stays the same.
                 </p>
               </td>
             </tr>

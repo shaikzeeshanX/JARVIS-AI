@@ -365,17 +365,20 @@ export async function countUsers(): Promise<number> {
 //    the endpoint cannot be used to enumerate accounts (the route also
 //    burns a dummy PBKDF2 hash for unknown emails to blunt timing leaks).
 //  * Spoofing/tampering: reset links carry a 256-bit random secret; only
-//    its SHA-256 hash is stored, it expires in 15 minutes, is single-use,
-//    and a new request overwrites (invalidates) the previous token.
+//    its SHA-256 hash is stored, expires in 30 minutes, and is single-use.
+//    Up to 5 recent links stay valid at once (the rate limit below caps
+//    issuance), so a delayed older email still works — a successful
+//    reset revokes ALL outstanding tokens.
 //  * Denial of service / mail-quota abuse: per-email request window
 //    (max PASSWORD_RESET_MAX_PER_WINDOW per 15 minutes), silently dropped
 //    beyond that — the generic response is identical either way.
 //  * Session revocation: updating the password bumps `ver`, so sessions
 //    issued before the reset are rejected by /api/auth/me.
 
-export const PASSWORD_RESET_TTL_MS = 15 * 60_000
+export const PASSWORD_RESET_TTL_MS = 30 * 60_000
 export const PASSWORD_RESET_WINDOW_MS = 15 * 60_000
 export const PASSWORD_RESET_MAX_PER_WINDOW = 3
+export const PASSWORD_RESET_MAX_ACTIVE_TOKENS = 5
 
 const resetPath = (username: string) =>
   `resets/u_${username.toLowerCase()}.json`
@@ -389,45 +392,81 @@ export function dummyPasswordHash(): void {
   pbkdf2Sync("jarvis-reset-dummy", "0".repeat(32), ITERATIONS, 32, "sha256")
 }
 
-/** Issue a fresh reset token for a user; returns the raw token to email. */
-export async function storePasswordReset(username: string): Promise<string> {
-  const token = `${username}.${randomBytes(32).toString("hex")}`
-  await put(
-    resetPath(username),
-    JSON.stringify({
-      h: hashResetToken(token),
-      exp: Date.now() + PASSWORD_RESET_TTL_MS,
-    }),
-    {
-      access: ACCESS,
-      allowOverwrite: true,
-      addRandomSuffix: false,
-      contentType: "application/json",
-    }
-  )
-  return token
+export interface ResetTokenEntry {
+  h: string
+  exp: number
 }
 
-export async function readPasswordReset(
+/** All currently stored token hashes for a user (new + legacy formats). */
+export async function readPasswordResetTokens(
   username: string
-): Promise<{ h: string; exp: number } | null> {
+): Promise<ResetTokenEntry[]> {
   try {
     const found = await get(resetPath(username), {
       access: ACCESS,
       useCache: false,
     })
-    if (!found) return null
+    if (!found) return []
     const state = JSON.parse(await new Response(found.stream).text()) as {
       h?: unknown
       exp?: unknown
+      tokens?: unknown
     }
-    if (typeof state.h !== "string" || typeof state.exp !== "number") return null
-    return { h: state.h, exp: state.exp }
+    const clean = (v: unknown): ResetTokenEntry | null => {
+      const e = v as { h?: unknown; exp?: unknown } | null
+      if (!e || typeof e.h !== "string" || typeof e.exp !== "number") return null
+      return { h: e.h, exp: e.exp }
+    }
+    if (Array.isArray(state.tokens)) {
+      return state.tokens
+        .map(clean)
+        .filter((e): e is ResetTokenEntry => e !== null)
+    }
+    const legacy = clean(state)
+    return legacy ? [legacy] : []
   } catch {
-    return null
+    return []
   }
 }
 
+/**
+ * Issue a fresh reset token for a user; returns the raw token to email.
+ * Keeps up to PASSWORD_RESET_MAX_ACTIVE_TOKENS unexpired tokens so a
+ * delayed older email still works; a successful reset revokes them all.
+ */
+export async function storePasswordReset(username: string): Promise<string> {
+  const token = `${username}.${randomBytes(32).toString("hex")}`
+  const now = Date.now()
+  const existing = (await readPasswordResetTokens(username)).filter(
+    (e) => e.exp > now
+  )
+  const tokens = [
+    ...existing,
+    { h: hashResetToken(token), exp: now + PASSWORD_RESET_TTL_MS },
+  ].slice(-PASSWORD_RESET_MAX_ACTIVE_TOKENS)
+  await put(resetPath(username), JSON.stringify({ tokens }), {
+    access: ACCESS,
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: "application/json",
+  })
+  return token
+}
+
+/** True if the token matches any stored, unexpired token hash. */
+export async function matchPasswordReset(
+  username: string,
+  token: string
+): Promise<boolean> {
+  const now = Date.now()
+  const entries = await readPasswordResetTokens(username)
+  for (const e of entries) {
+    if (e.exp > now && resetTokenMatches(token, e.h)) return true
+  }
+  return false
+}
+
+/** Revoke ALL outstanding reset tokens for a user. */
 export async function deletePasswordReset(username: string): Promise<void> {
   try {
     await del(resetPath(username))

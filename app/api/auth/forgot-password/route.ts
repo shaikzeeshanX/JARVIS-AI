@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic"
  *    requests are silently dropped with the same generic response, so
  *    nobody can mail-bomb an inbox or burn the sender's quota.
  *  - The link carries a 256-bit random token (URL fragment, never logged);
- *    only its SHA-256 hash is stored, expiring in 15 minutes, single-use.
+ *    only its SHA-256 hash is stored, expiring in 30 minutes, single-use.
  *  - Mail failures never change the response (and never block sign-in).
  */
 const GENERIC = {

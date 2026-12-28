@@ -3,9 +3,8 @@ import {
   clearUnlockFailures,
   deletePasswordReset,
   hashPassword,
-  readPasswordReset,
+  matchPasswordReset,
   readUser,
-  resetTokenMatches,
   updateUserPassword,
   validators,
 } from "@/lib/auth"
@@ -18,9 +17,9 @@ export const dynamic = "force-dynamic"
  * POST /api/auth/reset-password — set a new password with a reset token.
  *
  * The token is `<username>.<256-bit secret>`; only its SHA-256 hash is
- * stored server-side with a 15-minute expiry. Tokens are single-use (the
- * stored hash is deleted on success) and a fresh forgot-password request
- * overwrites (invalidates) any previous token. On success the password
+ * stored server-side with a 30-minute expiry. Up to 5 recent tokens stay
+ * valid at once (rate-limited issuance), so a delayed older email still
+ * works; a successful reset revokes ALL outstanding tokens. On success the password
  * version bumps — revoking every previously issued session at /me — the
  * unlock lockout is cleared, and a security alert email is sent. No new
  * session is issued here: the user signs in with the new password, so a
@@ -56,15 +55,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const rec = await readPasswordReset(username)
-    if (!rec) {
-      return NextResponse.json(INVALID_LINK, { status: 401 })
-    }
-    if (rec.exp < Date.now()) {
-      await deletePasswordReset(username).catch(() => {})
-      return NextResponse.json(INVALID_LINK, { status: 401 })
-    }
-    if (!resetTokenMatches(token, rec.h)) {
+    const valid = await matchPasswordReset(username, token)
+    if (!valid) {
       return NextResponse.json(INVALID_LINK, { status: 401 })
     }
 
@@ -78,7 +70,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(INVALID_LINK, { status: 401 })
     }
 
-    // Single-use: burn the token, clear any lockout, alert the account email.
+    // Single-use: revoke ALL outstanding tokens, clear lockout, alert email.
     await deletePasswordReset(user.username).catch(() => {})
     await clearUnlockFailures(user.username).catch(() => {})
     await sendPasswordChangedEmail({

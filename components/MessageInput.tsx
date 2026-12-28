@@ -687,7 +687,7 @@ export default function MessageInput({
               : "Ask JARVIS..."
 
   return (
-    <div className="sticky bottom-0 z-20 mx-auto w-full max-w-2xl shrink-0 px-3 pb-4 pt-1">
+    <div className="sticky bottom-0 z-20 mx-auto w-full max-w-2xl shrink-0 px-3 pb-6 pt-1">
       <div ref={menuRef} className="relative">
         {menuOpen && (
           <div className="absolute bottom-full left-0 z-30 mb-2 w-72 overflow-hidden rounded-xl border border-edge bg-panel shadow-2xl animate-fade-up">

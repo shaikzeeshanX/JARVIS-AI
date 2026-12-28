@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
 
     await clearUnlockFailures(user.username)
-    const token = signSession(user.username, user.email)
+    const token = signSession(user.username, user.email, user.ver ?? 1)
     const res = NextResponse.json({
       user: { username: user.username, email: user.email },
       unlocked: true,

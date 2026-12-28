@@ -28,7 +28,7 @@ import {
  * successful unlock.
  */
 
-type Mode = "gate" | "lock"
+type Mode = "gate" | "lock" | "reset"
 
 type LineKind =
   | "cmd"
@@ -378,6 +378,8 @@ const HELP_LINES: TermLine[] = [
     kind: "white",
   },
   { text: "      sign in to an existing account", kind: "dim" },
+  { text: "  reset password <your-gmail>  ·  forgot password <your-gmail>", kind: "white" },
+  { text: "      email a secure reset link (expires in 15 minutes)", kind: "dim" },
   { text: "  fastfetch  · show the JARVIS star reactor", kind: "white" },
   { text: "  clear      · clear the terminal screen", kind: "white" },
   { text: "  whoami     · show the current terminal user", kind: "white" },
@@ -525,6 +527,55 @@ function GateScreen({
           kind: "err",
         }
       )
+      return
+    }
+
+    // ── FORGOT / RESET PASSWORD <gmail> — email a secure reset link ──
+    // The server always answers generically (never reveals whether an
+    // account exists), so this echo is the same either way.
+    // Bare "reset" / "forgot password" (no email) shows usage instead of
+    // falling through to "command not found".
+    if (/^\s*(?:forgot|reset)(?:[-\s]+password)?\s*$/i.test(raw)) {
+      push(
+        { text: raw.trim(), kind: "cmd" },
+        {
+          text: "Usage: reset password <your-gmail>  (or: forgot password <your-gmail>)",
+          kind: "warn",
+        },
+        {
+          text: "Emails a secure reset link — expires in 15 minutes, works once.",
+          kind: "dim",
+        }
+      )
+      return
+    }
+    const forgot = raw.match(
+      /^\s*(?:forgot(?:\s+password)?|reset(?:[-\s]+password)?)\s+(\S+)\s*$/i
+    )
+    if (forgot) {
+      const resetEmail = forgot[1]
+      push({ text: raw.trim(), kind: "cmd" })
+      setBusy(true)
+      try {
+        await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: resetEmail }),
+        })
+      } catch {
+        /* generic message below either way */
+      }
+      push(
+        {
+          text: "If an account exists for that email, a reset link is on its way.",
+          kind: "ok",
+        },
+        {
+          text: "It expires in 15 minutes and works once — also check spam.",
+          kind: "dim",
+        }
+      )
+      setBusy(false)
       return
     }
 
@@ -947,6 +998,11 @@ function GateScreen({
               <span className="text-slate-400">&lt;username|gmail&gt;</span> password{" "}
               <span className="text-slate-400">&lt;your-password&gt;</span>
             </div>
+            <div className="overflow-x-auto whitespace-pre text-[#4a9eff]">
+              reset / forgot password{" "}
+              <span className="text-slate-400">&lt;you@gmail.com&gt;</span>
+              <span className="text-slate-500">{" "}· email a reset link</span>
+            </div>
             <div className="text-slate-600">
               help · fastfetch · clear · whoami
             </div>
@@ -1009,10 +1065,12 @@ function LockScreen({
   username,
   onAuth,
   onSwitchAccount,
+  onForgotPassword,
 }: {
   username: string
   onAuth: (user?: AccountHint) => void
   onSwitchAccount: () => void
+  onForgotPassword?: () => void
 }) {
   const [value, setValue] = React.useState("")
   const [lines, setLines] = React.useState<TermLine[]>([])
@@ -1175,12 +1233,203 @@ function LockScreen({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
         <span>Press ENTER to unlock · exact password, case-sensitive</span>
+        <span className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onForgotPassword ?? onSwitchAccount}
+            className="font-mono text-slate-500 underline-offset-2 transition hover:text-[#4a9eff] hover:underline"
+          >
+            forgot password?
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchAccount}
+            className="font-mono text-slate-500 underline-offset-2 transition hover:text-red-400 hover:underline"
+          >
+            switch account
+          </button>
+        </span>
+      </div>
+    </TerminalFrame>
+  )
+}
+
+/* ──────────────────────────── RESET SCREEN ────────────────────────────── */
+
+function ResetScreen({
+  token,
+  onDone,
+}: {
+  token?: string
+  onDone: () => void
+}) {
+  const [value, setValue] = React.useState("")
+  const [lines, setLines] = React.useState<TermLine[]>([])
+  const [busy, setBusy] = React.useState(false)
+  const [stage, setStage] = React.useState<"new" | "confirm">("new")
+  const firstRef = React.useRef("")
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  React.useEffect(() => {
+    inputRef.current?.focus()
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
+    if (!busy) inputRef.current?.focus()
+  }, [lines, busy])
+
+  const push = (...next: TermLine[]) => setLines((prev) => [...prev, ...next])
+  const mask = (s: string) => "•".repeat(Math.min(s.length, 20))
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    // Exact value — never trim or transform the password.
+    const pwd = value
+    setValue("")
+    if (!pwd) return
+
+    if (!token) {
+      push({
+        text: "This reset link is invalid or missing. Go back and request a new one.",
+        kind: "err",
+      })
+      return
+    }
+
+    if (stage === "new") {
+      firstRef.current = pwd
+      setStage("confirm")
+      push(
+        { text: `New password: ${mask(pwd)}`, kind: "cmd" },
+        { text: "Enter the same password again:", kind: "dim" }
+      )
+      return
+    }
+
+    push({ text: `Confirm password: ${mask(pwd)}`, kind: "cmd" })
+    if (pwd !== firstRef.current) {
+      firstRef.current = ""
+      setStage("new")
+      push({ text: "Passwords do not match. Please try again.", kind: "err" })
+      return
+    }
+
+    setBusy(true)
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password: pwd }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: unknown }
+      if (res.ok) {
+        push(
+          { text: "Password reset successful.", kind: "ok" },
+          {
+            text: "Returning to sign-in — unlock with your new password.",
+            kind: "accent",
+          }
+        )
+        timerRef.current = setTimeout(onDone, 1400)
+        return
+      }
+      push({
+        text:
+          typeof data.error === "string"
+            ? data.error
+            : "This reset link is invalid or has expired. Request a new one at the gate.",
+        kind: "err",
+      })
+      firstRef.current = ""
+      setStage("new")
+      setBusy(false)
+    } catch {
+      push({
+        text: "Cannot reach the authentication server. Try again.",
+        kind: "err",
+      })
+      setBusy(false)
+    }
+  }
+
+  return (
+    <TerminalFrame
+      title="jarvis@reset: ~"
+      footer={busy ? "verifying…" : "password reset — secure"}
+      busy={busy}
+      screenRef={scrollRef}
+      onScreenClick={() => inputRef.current?.focus()}
+    >
+      <JarvisFastfetch status="PASSWORD RESET · SECURE" />
+
+      <div className="mb-3 space-y-0.5">
+        <div className="text-[17px] font-bold tracking-wide text-[#4a9eff]">
+          Reset your JARVIS password
+        </div>
+        <div className="text-slate-300">
+          {token
+            ? "Choose a new exact password (at least 8 characters — any letters, numbers, spaces or symbols)."
+            : "This reset link is invalid or missing. Go back to the account gate and type: forgot password <your-gmail>"}
+        </div>
+        <div className="text-slate-500">
+          {token
+            ? "This link works once and expires in 15 minutes. You will sign in with the new password afterwards."
+            : ""}
+        </div>
+      </div>
+
+      <div className="space-y-0.5">
+        {lines.map((l, i) => (
+          <div
+            key={i}
+            className={`whitespace-pre-wrap break-words ${
+              l.kind ? CLASSES[l.kind] : "text-white"
+            }`}
+          >
+            {l.kind === "cmd" && <Prompt user="jarvis" host="reset" />}
+            {l.text}
+          </div>
+        ))}
+      </div>
+
+      {token && (
+        <form onSubmit={submit} className="mt-1 flex flex-wrap items-center gap-x-0">
+          <Prompt user="jarvis" host="reset" />
+          <span className="shrink-0 text-slate-300">
+            {stage === "new" ? "New password:" : "Confirm password:"}
+          </span>
+          <input
+            ref={inputRef}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            type="password"
+            autoFocus
+            disabled={busy}
+            autoComplete="new-password"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-label={stage === "new" ? "New password" : "Confirm new password"}
+            className="min-w-[100px] flex-1 border-none bg-transparent px-1 font-mono text-[13px] tracking-widest text-white caret-orange-400 outline-none disabled:opacity-40 sm:text-[13.5px]"
+          />
+        </form>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+        <span>Exact password, case-sensitive · link works once, expires in 15 minutes</span>
         <button
           type="button"
-          onClick={onSwitchAccount}
-          className="font-mono text-slate-500 underline-offset-2 transition hover:text-red-400 hover:underline"
+          onClick={onDone}
+          className="font-mono text-slate-500 underline-offset-2 transition hover:text-[#4a9eff] hover:underline"
         >
-          switch account
+          back to sign-in
         </button>
       </div>
     </TerminalFrame>
@@ -1197,6 +1446,9 @@ export default function LoginTerminal({
   onSwitchAccount,
   onBack,
   startHint,
+  token,
+  onResetDone,
+  onForgotPassword,
 }: {
   mode: Mode
   /** Known account name for the lock prompt (session cookie or device hint). */
@@ -1207,12 +1459,26 @@ export default function LoginTerminal({
   /** Account-terminal context: /back/ returns to the signed-in app. */
   onBack?: () => void
   startHint?: "terminal" | "add" | "switch"
+  /** Password-reset token from the email link (mode="reset"). */
+  token?: string
+  onResetDone?: () => void
+  /** Lock screen "forgot password?" → gate without wiping local data. */
+  onForgotPassword?: () => void
 }) {
+  if (mode === "reset") {
+    return (
+      <ResetScreen
+        token={token}
+        onDone={onResetDone ?? (() => onAuth())}
+      />
+    )
+  }
   if (mode === "lock" && username) {
     return (
       <LockScreen
         username={username}
         onAuth={onAuth}
+        onForgotPassword={onForgotPassword}
         onSwitchAccount={
           onSwitchAccount ??
           (() => {

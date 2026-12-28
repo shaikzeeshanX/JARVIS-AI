@@ -9,7 +9,13 @@
  * Server-only: never import from client components.
  */
 
-import { createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from "crypto"
+import {
+  createHash,
+  createHmac,
+  pbkdf2Sync,
+  randomBytes,
+  timingSafeEqual,
+} from "crypto"
 import { put, get, del, list } from "@vercel/blob"
 import type { NextRequest, NextResponse } from "next/server"
 
@@ -61,15 +67,22 @@ export interface Session {
   e: string // email
   iat: number
   exp: number
+  /** Password version at issuance — bumped on reset to revoke old sessions. */
+  v?: number
 }
 
-export function signSession(username: string, email: string): string {
+export function signSession(
+  username: string,
+  email: string,
+  passwordVersion = 1
+): string {
   const now = Math.floor(Date.now() / 1000)
   const payload: Session = {
     u: username,
     e: email,
     iat: now,
     exp: now + SESSION_TTL,
+    v: passwordVersion,
   }
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url")
   return `${body}.${hmac(body)}`
@@ -192,6 +205,9 @@ export interface UserRecord {
   email: string
   pass: string // hashed
   createdAt: number
+  /** Bumped on every password reset; sessions carry the version they were
+   *  issued under so pre-reset cookies are rejected by /api/auth/me. */
+  ver?: number
 }
 
 const ACCESS = "private" as const
@@ -233,6 +249,7 @@ export async function createUser(
     email,
     pass: passwordHash,
     createdAt: Date.now(),
+    ver: 1,
   }
 
   try {
@@ -338,6 +355,155 @@ export async function countUsers(): Promise<number> {
   } catch {
     return -1
   }
+}
+
+// ── Password reset (forgot password) ──────────────────────────
+//
+// Threat model (STRIDE): the reset flow is an account-takeover surface, so
+// it is built defense-in-depth —
+//  * Information disclosure: callers always get one generic response, so
+//    the endpoint cannot be used to enumerate accounts (the route also
+//    burns a dummy PBKDF2 hash for unknown emails to blunt timing leaks).
+//  * Spoofing/tampering: reset links carry a 256-bit random secret; only
+//    its SHA-256 hash is stored, it expires in 15 minutes, is single-use,
+//    and a new request overwrites (invalidates) the previous token.
+//  * Denial of service / mail-quota abuse: per-email request window
+//    (max PASSWORD_RESET_MAX_PER_WINDOW per 15 minutes), silently dropped
+//    beyond that — the generic response is identical either way.
+//  * Session revocation: updating the password bumps `ver`, so sessions
+//    issued before the reset are rejected by /api/auth/me.
+
+export const PASSWORD_RESET_TTL_MS = 15 * 60_000
+export const PASSWORD_RESET_WINDOW_MS = 15 * 60_000
+export const PASSWORD_RESET_MAX_PER_WINDOW = 3
+
+const resetPath = (username: string) =>
+  `resets/u_${username.toLowerCase()}.json`
+
+function hashResetToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex")
+}
+
+/** Burn one PBKDF2 evaluation so unknown-email resets take similar time. */
+export function dummyPasswordHash(): void {
+  pbkdf2Sync("jarvis-reset-dummy", "0".repeat(32), ITERATIONS, 32, "sha256")
+}
+
+/** Issue a fresh reset token for a user; returns the raw token to email. */
+export async function storePasswordReset(username: string): Promise<string> {
+  const token = `${username}.${randomBytes(32).toString("hex")}`
+  await put(
+    resetPath(username),
+    JSON.stringify({
+      h: hashResetToken(token),
+      exp: Date.now() + PASSWORD_RESET_TTL_MS,
+    }),
+    {
+      access: ACCESS,
+      allowOverwrite: true,
+      addRandomSuffix: false,
+      contentType: "application/json",
+    }
+  )
+  return token
+}
+
+export async function readPasswordReset(
+  username: string
+): Promise<{ h: string; exp: number } | null> {
+  try {
+    const found = await get(resetPath(username), {
+      access: ACCESS,
+      useCache: false,
+    })
+    if (!found) return null
+    const state = JSON.parse(await new Response(found.stream).text()) as {
+      h?: unknown
+      exp?: unknown
+    }
+    if (typeof state.h !== "string" || typeof state.exp !== "number") return null
+    return { h: state.h, exp: state.exp }
+  } catch {
+    return null
+  }
+}
+
+export async function deletePasswordReset(username: string): Promise<void> {
+  try {
+    await del(resetPath(username))
+  } catch {
+    /* ignore — expired tokens are harmless */
+  }
+}
+
+export function resetTokenMatches(token: string, expectedHash: string): boolean {
+  const a = Buffer.from(hashResetToken(token))
+  const b = Buffer.from(expectedHash)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+/** Replace a user's password hash and bump their session version. */
+export async function updateUserPassword(
+  username: string,
+  passwordHash: string
+): Promise<boolean> {
+  const user = await readUser(username)
+  if (!user) return false
+  const record: UserRecord = {
+    ...user,
+    pass: passwordHash,
+    ver: (user.ver ?? 1) + 1,
+  }
+  await put(userPath(username), JSON.stringify(record), {
+    access: ACCESS,
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: "application/json",
+  })
+  return true
+}
+
+export interface ResetWindow {
+  count: number
+  until: number
+}
+
+const resetWindowPath = (key: string) => `throttle/reset_${key}.json`
+
+export async function readResetWindow(key: string): Promise<ResetWindow> {
+  try {
+    const found = await get(resetWindowPath(key), {
+      access: ACCESS,
+      useCache: false,
+    })
+    if (!found) return { count: 0, until: 0 }
+    const state = JSON.parse(await new Response(found.stream).text()) as ResetWindow
+    return { count: Number(state.count) || 0, until: Number(state.until) || 0 }
+  } catch {
+    return { count: 0, until: 0 }
+  }
+}
+
+export async function recordResetWindow(
+  key: string,
+  prev: ResetWindow
+): Promise<ResetWindow> {
+  const now = Date.now()
+  const next: ResetWindow =
+    prev.until > now
+      ? { count: prev.count + 1, until: prev.until }
+      : { count: 1, until: now + PASSWORD_RESET_WINDOW_MS }
+  try {
+    await put(resetWindowPath(key), JSON.stringify(next), {
+      access: ACCESS,
+      allowOverwrite: true,
+      addRandomSuffix: false,
+      contentType: "application/json",
+    })
+  } catch {
+    /* best effort — rate limiting must never break the generic response */
+  }
+  return next
 }
 
 // ── Shared validation ─────────────────────────────────────────

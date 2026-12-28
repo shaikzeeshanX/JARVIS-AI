@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
 
     // Correct → clear the failure count and mint a fresh 7-day session.
     await clearUnlockFailures(user.username)
-    const token = signSession(user.username, user.email)
+    const token = signSession(user.username, user.email, user.ver ?? 1)
     const res = NextResponse.json({
       user: { username: user.username, email: user.email },
       unlocked: true,

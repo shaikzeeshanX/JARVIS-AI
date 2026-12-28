@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
   }
 
   const user = await readUser(session.u)
-  if (!user) {
+  // A password reset bumps the version — sessions issued before it die here.
+  if (!user || (session.v ?? 1) !== (user.ver ?? 1)) {
     const res = NextResponse.json({ error: "Not authenticated." }, { status: 401 })
     clearSession(res)
     return res

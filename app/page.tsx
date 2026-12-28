@@ -243,7 +243,11 @@ export default function Home() {
   const [uploading, setUploading] = React.useState(false)
   const [uploadError, setUploadError] = React.useState("")
   const [docCount, setDocCount] = React.useState(0)
-  const [auth, setAuth] = React.useState<"loading" | "gate" | "lock" | "in">("loading")
+  const [auth, setAuth] = React.useState<
+    "loading" | "gate" | "lock" | "in" | "reset"
+  >("loading")
+  const [resetToken, setResetToken] = React.useState<string | null>(null)
+  const resetHandledRef = React.useRef(false)
   const [sessionUser, setSessionUser] = React.useState<string | null>(null)
   const [sessionEmail, setSessionEmail] = React.useState<string | null>(null)
   const [aiNotice, setAiNotice] = React.useState(false)
@@ -353,6 +357,36 @@ export default function Home() {
     }
 
     const run = async () => {
+      // Password-reset link from the email: fragment token → reset screen.
+      // Checked first and never auto-signs in — the user sets a new password
+      // and then unlocks with it normally.
+      let resetTok: string | null = null
+      try {
+        const rawHash = window.location.hash.replace(/^#/, "")
+        resetTok = new URLSearchParams(rawHash).get("jarvis-reset-password")
+        if (resetTok) {
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}`
+          )
+        }
+      } catch {
+        resetTok = null
+      }
+      if (resetHandledRef.current) {
+        // StrictMode remount in dev: hash already consumed — stay on reset.
+        setAuth("reset")
+        return
+      }
+      if (resetTok) {
+        if (!alive) return
+        resetHandledRef.current = true
+        setResetToken(resetTok)
+        setAuth("reset")
+        return
+      }
+
       // One-click sign-in from the notification email link. The token lives in
       // the URL fragment so it is never sent to the server in access logs.
       let emailToken: string | null = null
@@ -1209,6 +1243,30 @@ export default function Home() {
         email={sessionEmail}
         onAuth={enterSignedInAccount}
         onSwitchAccount={signOut}
+        onForgotPassword={() => {
+          // Lock → gate for the reset flow, WITHOUT wiping local data
+          // (unlike sign-out/switch-account).
+          setSessionUser(null)
+          setSessionEmail(null)
+          setAuth("gate")
+        }}
+      />
+    )
+  }
+
+  // ── Password reset (from the emailed link) ────────────────────
+  if (auth === "reset") {
+    return (
+      <LoginTerminal
+        mode="reset"
+        token={resetToken ?? undefined}
+        onAuth={enterSignedInAccount}
+        onResetDone={() => {
+          setResetToken(null)
+          setSessionUser(null)
+          setSessionEmail(null)
+          setAuth("gate")
+        }}
       />
     )
   }

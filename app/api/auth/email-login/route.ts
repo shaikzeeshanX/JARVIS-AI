@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
 
     // Clear any old unlock lockout and issue a fresh 7-day session.
     await clearUnlockFailures(user.username)
-    const session = signSession(user.username, user.email)
+    const session = signSession(user.username, user.email, user.ver ?? 1)
     const res = NextResponse.json({
       user: { username: user.username, email: user.email },
       unlocked: true,

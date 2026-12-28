@@ -289,6 +289,51 @@ export function mailProviderConfigured(): boolean {
   )
 }
 
+/** Shared provider dispatch. Callers handle their own logging context. */
+async function deliverEmail(
+  to: string,
+  subject: string,
+  html: string,
+  text: string,
+  fallbackEmail: string
+): Promise<MailResult> {
+  const wanted = process.env.MAIL_PROVIDER?.trim().toLowerCase()
+  try {
+    if (wanted === "gmail") {
+      return await sendViaSmtp("gmail", to, subject, html, text, fallbackEmail)
+    } else if (wanted === "smtp") {
+      return await sendViaSmtp("smtp", to, subject, html, text, fallbackEmail)
+    } else if (wanted === "brevo") {
+      return process.env.BREVO_API_KEY
+        ? await sendViaBrevo(to, subject, html, text, fallbackEmail)
+        : { sent: false, error: "BREVO_API_KEY missing" }
+    } else if (wanted === "resend") {
+      return process.env.RESEND_API_KEY
+        ? await sendViaResend(to, subject, html, text, fallbackEmail)
+        : { sent: false, error: "RESEND_API_KEY missing" }
+    } else if (gmailCredentials()) {
+      return await sendViaSmtp("gmail", to, subject, html, text, fallbackEmail)
+    } else if (smtpCredentials()) {
+      return await sendViaSmtp("smtp", to, subject, html, text, fallbackEmail)
+    } else if (process.env.BREVO_API_KEY) {
+      return await sendViaBrevo(to, subject, html, text, fallbackEmail)
+    } else if (process.env.RESEND_API_KEY) {
+      return await sendViaResend(to, subject, html, text, fallbackEmail)
+    }
+    return { sent: false, error: "No mail provider configured" }
+  } catch (e: any) {
+    return { sent: false, error: String(e?.message || e).slice(0, 500) }
+  }
+}
+
+function defaultFallbackEmail(): string {
+  return (
+    process.env.MAIL_FROM_EMAIL ||
+    process.env.GMAIL_USER ||
+    "shaikzeeshan90047@gmail.com"
+  )
+}
+
 export async function sendFeatureNotificationEmail({
   username,
   email,
@@ -299,48 +344,131 @@ export async function sendFeatureNotificationEmail({
   const to = email?.trim()
   if (!to) return { sent: false, error: "No email address on account" }
 
-  const fallbackEmail =
-    process.env.MAIL_FROM_EMAIL ||
-    process.env.GMAIL_USER ||
-    "shaikzeeshan90047@gmail.com"
   const { subject, text, html } = buildMessage(username, to)
-  const wanted = process.env.MAIL_PROVIDER?.trim().toLowerCase()
-
-  try {
-    let result: MailResult
-    if (wanted === "gmail") {
-      result = await sendViaSmtp("gmail", to, subject, html, text, fallbackEmail)
-    } else if (wanted === "smtp") {
-      result = await sendViaSmtp("smtp", to, subject, html, text, fallbackEmail)
-    } else if (wanted === "brevo") {
-      result = process.env.BREVO_API_KEY
-        ? await sendViaBrevo(to, subject, html, text, fallbackEmail)
-        : { sent: false, error: "BREVO_API_KEY missing" }
-    } else if (wanted === "resend") {
-      result = process.env.RESEND_API_KEY
-        ? await sendViaResend(to, subject, html, text, fallbackEmail)
-        : { sent: false, error: "RESEND_API_KEY missing" }
-    } else if (gmailCredentials()) {
-      result = await sendViaSmtp("gmail", to, subject, html, text, fallbackEmail)
-    } else if (smtpCredentials()) {
-      result = await sendViaSmtp("smtp", to, subject, html, text, fallbackEmail)
-    } else if (process.env.BREVO_API_KEY) {
-      result = await sendViaBrevo(to, subject, html, text, fallbackEmail)
-    } else if (process.env.RESEND_API_KEY) {
-      result = await sendViaResend(to, subject, html, text, fallbackEmail)
-    } else {
-      result = { sent: false, error: "No mail provider configured" }
-    }
-
-    if (!result.sent) {
-      console.warn(
-        `[mail] JARVIS notification not sent to ${to}: ${result.error ?? "unknown error"}`
-      )
-    }
-    return result
-  } catch (e: any) {
-    const error = String(e?.message || e).slice(0, 500)
-    console.error(`[mail] JARVIS notification failed for ${to}: ${error}`)
-    return { sent: false, error }
+  const result = await deliverEmail(to, subject, html, text, defaultFallbackEmail())
+  if (!result.sent) {
+    console.warn(
+      `[mail] JARVIS notification not sent to ${to}: ${result.error ?? "unknown error"}`
+    )
   }
+  return result
+}
+
+/**
+ * Password-reset link email. The token travels in the URL fragment (never
+ * sent to servers/logs) and is single-use + 15-minute expiry server-side.
+ */
+export async function sendPasswordResetEmail({
+  username,
+  email,
+  token,
+}: {
+  username: string
+  email: string
+  token: string
+}): Promise<MailResult> {
+  const to = email?.trim()
+  if (!to) return { sent: false, error: "No email address on account" }
+  const safeName = cleanHeader(username)
+  const resetUrl = `${appBaseUrl()}/#jarvis-reset-password=${encodeURIComponent(token)}`
+  const subject = cleanHeader("Reset your JARVIS password")
+  const text = [
+    `Hi ${safeName},`,
+    "",
+    "We received a request to reset your JARVIS password.",
+    "",
+    "Choose a new password here (link expires in 15 minutes, single use):",
+    resetUrl,
+    "",
+    "If you did not request this, ignore this email — your password stays the same.",
+    "",
+    "— JARVIS AI",
+  ].join("\n")
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:#070b14;font-family:Arial,Helvetica,sans-serif;color:#e6edf7;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#070b14;padding:28px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#0e1626;border:1px solid #23324a;border-radius:18px;overflow:hidden;">
+            <tr>
+              <td style="padding:26px 28px 8px 28px;">
+                <p style="margin:0 0 8px 0;color:#38e8ff;font-size:12px;letter-spacing:2px;font-weight:700;">✦ JARVIS AI</p>
+                <h1 style="margin:0;color:#f4f8ff;font-size:22px;line-height:1.35;">Reset your JARVIS password</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:14px 28px 6px 28px;color:#b8c7dc;font-size:15px;line-height:1.65;">
+                <p style="margin:0 0 14px 0;">Hi ${escapeHtml(safeName)}, we received a request to reset your JARVIS password.</p>
+                <p style="margin:0 0 22px 0;">
+                  <a href="${resetUrl}" style="display:inline-block;background:#38e8ff;color:#06101c;text-decoration:none;font-weight:700;font-size:15px;padding:13px 24px;border-radius:12px;">Choose a new password →</a>
+                </p>
+                <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#8fa3bd;">
+                  This link expires in 15 minutes and works once. If you did not request it, ignore this email — your password stays the same.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+  const result = await deliverEmail(to, subject, html, text, defaultFallbackEmail())
+  if (!result.sent) {
+    console.warn(
+      `[mail] password reset email not sent to ${to}: ${result.error ?? "unknown error"}`
+    )
+  }
+  return result
+}
+
+/** Security alert sent after a successful password change. */
+export async function sendPasswordChangedEmail({
+  username,
+  email,
+}: {
+  username: string
+  email: string
+}): Promise<MailResult> {
+  const to = email?.trim()
+  if (!to) return { sent: false, error: "No email address on account" }
+  const safeName = cleanHeader(username)
+  const subject = cleanHeader("Your JARVIS password was changed")
+  const text = [
+    `Hi ${safeName},`,
+    "",
+    "Your JARVIS password was just changed.",
+    "All previous sign-ins were signed out. If this was not you, open JARVIS and use",
+    "\"forgot password <your-gmail>\" in the terminal right away to secure your account.",
+    "",
+    "— JARVIS AI",
+  ].join("\n")
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:#070b14;font-family:Arial,Helvetica,sans-serif;color:#e6edf7;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#070b14;padding:28px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#0e1626;border:1px solid #23324a;border-radius:18px;overflow:hidden;">
+            <tr>
+              <td style="padding:26px 28px 24px 28px;color:#b8c7dc;font-size:15px;line-height:1.65;">
+                <p style="margin:0 0 8px 0;color:#38e8ff;font-size:12px;letter-spacing:2px;font-weight:700;">✦ JARVIS AI</p>
+                <h1 style="margin:0 0 14px 0;color:#f4f8ff;font-size:22px;line-height:1.35;">Your JARVIS password was changed</h1>
+                <p style="margin:0;">Hi ${escapeHtml(safeName)}, your password was just changed and all previous sign-ins were signed out. If this was not you, open JARVIS and use “forgot password &lt;your-gmail&gt;” in the terminal right away to secure your account.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+  const result = await deliverEmail(to, subject, html, text, defaultFallbackEmail())
+  if (!result.sent) {
+    console.warn(
+      `[mail] password-changed alert not sent to ${to}: ${result.error ?? "unknown error"}`
+    )
+  }
+  return result
 }

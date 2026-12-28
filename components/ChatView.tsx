@@ -100,7 +100,6 @@ export default function ChatView({
   split = false,
   composer,
   chatOpen = true,
-  onCloseChat,
   onOpenChat,
 }: {
   messages: Message[]
@@ -118,7 +117,6 @@ export default function ChatView({
   composer?: React.ReactNode
   /** Whether the chat slide/panel is open. Closing it leaves only the voice UI. */
   chatOpen?: boolean
-  onCloseChat?: () => void
   onOpenChat?: () => void
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null)
@@ -177,22 +175,7 @@ export default function ChatView({
       <div className="flex min-h-0 flex-1">
         {chatOpen && (
           <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center justify-between border-b border-edge bg-panel/30 px-4 py-2">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-ink-500">
-                Chat
-              </span>
-              {onCloseChat && (
-                <button
-                  type="button"
-                  onClick={onCloseChat}
-                  aria-label="Close chat panel"
-                  title="Close chat"
-                  className="rounded-md p-1 text-ink-500 transition hover:bg-edge/50 hover:text-ink-200"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            {/* No inner chat header — the close action lives in the main top bar */}
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="mx-auto w-full max-w-3xl space-y-6 px-5 py-8 lg:pl-10">
                 {bubbles}

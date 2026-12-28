@@ -1387,6 +1387,18 @@ export default function Home() {
 
           <div className="flex-1" />
 
+          {chatOpen && (active?.messages.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              aria-label="Close chat panel"
+              title="Close chat"
+              className="rounded-full border border-edge px-2.5 py-1.5 text-xs text-ink-400 transition hover:border-arc/40 hover:text-ink-100"
+            >
+              ✕
+            </button>
+          )}
+
           <AccountPopover
             username={sessionUser}
             email={sessionEmail}
@@ -1427,7 +1439,6 @@ export default function Home() {
           voiceLevel={voiceLevel}
           split={split}
           chatOpen={chatOpen}
-          onCloseChat={() => setChatOpen(false)}
           onOpenChat={() => setChatOpen(true)}
           composer={
             <MessageInput

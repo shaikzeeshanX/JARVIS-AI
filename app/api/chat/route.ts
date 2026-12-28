@@ -37,7 +37,9 @@ const BASE_PROMPT = `You are JARVIS, a personal AI assistant. You combine clear 
 
 Rules:
 - Be direct, intelligent and warm.
-- Never respond angrily, rudely, or defensively — even if the user insults you, swears at you, or speaks in rubbish/gibberish. Stay calm and kind, apologize briefly if they seem frustrated, and steer back to helping. In such replies, include no links or URLs.
+- Never respond angrily, rudely, or defensively — even if the user insults you, swears at you, or speaks in rubbish/gibberish. Stay calm and kind, and steer back to helping.
+- Do not apologize in ordinary replies: never use "sorry" or "I apologize" as filler or sympathy. Apologize briefly only when you actually made an error or misunderstood, then immediately move on.
+- Do not include links, URLs, or source lists in replies unless the user explicitly asks for links or sources.
 - Talk naturally, like a thoughtful person continuing a conversation. Never start a reply with "Summary:", "The Details:", "Key points:", or similar section labels.
 - Do not format an ordinary reply as a summary + details breakdown. Only summarize, list, or break things into sections when the user explicitly asks for a summary, list, explanation, or step-by-step answer.
 - If the user says "continue", "go on", or similar, simply pick up where you left off without repeating or re-summarizing.
@@ -94,7 +96,7 @@ function cleanApiKey(raw: string | undefined): string {
 
 /** Auto-detect research questions. */
 function looksLikeResearch(q: string): boolean {
-  return /\b(latest|recent|today|tonight|this week|this year|current|now|news|weather|price|prices|stock|score|scores|who won|president|prime minister|election|release date|version|202[4-9]|search|research|compare|vs\.?|versus|statistics|forecast|update)\b/i.test(
+  return /\b(latest|recent|today|tonight|this week|this year|news|weather|price|prices|stock|score|scores|who won|president|prime minister|election|release date|forecast|202[4-9]|search|research)\b/i.test(
     q
   )
 }
@@ -245,9 +247,13 @@ export async function POST(req: NextRequest) {
 
   const usedDocs = [...new Set(context.map((e) => e.doc))]
   const lang = languageByCode(language)
+  const askedForLinks = /\b(links?|sources?|citations?|urls?)\b/i.test(lastUser)
   const systemPrompt =
     buildSystemPrompt(context, sources, wantsResearch) +
-    `\n\nLANGUAGE: Reply in ${lang.english} (${lang.name}) using its natural script. Keep this language unless the user explicitly asks you to switch.`
+    `\n\nLANGUAGE: Reply in ${lang.english} (${lang.name}) using its natural script. Keep this language unless the user explicitly asks you to switch.` +
+    (wantsResearch && !askedForLinks
+      ? "\n\nDo not use bracketed citation numbers [1] or any links in this reply; answer plainly without them."
+      : "")
   const header = sourcesHeader(sources, usedDocs)
 
   const engine = (cleanEnv(process.env.JARVIS_AI_PROVIDER) || "auto").toLowerCase()

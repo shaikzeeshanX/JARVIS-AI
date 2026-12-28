@@ -161,12 +161,12 @@ const RUDE_WORDS = new Set([
   "shutup",
 ])
 const ABUSIVE_REPLIES = [
-  "I'm sorry — I hear you. Let's reset this moment: what can I help you with right now?",
-  "That sounded frustrating, and I'm sorry. Tell me what you needed and I'll try again properly.",
+  "I hear you. Let's reset this moment: what can I help you with right now?",
+  "That sounded frustrating. Tell me what you needed and I'll try again properly.",
   "No hard feelings here. What were you trying to get done? I'll focus on that.",
   "You're right to expect better from me. Give me another go — what did you want to ask?",
   "Easy — no anger from my side. I'm still here to help; what do you need?",
-  "I hear the frustration, sorry about that. Give me a chance to make it right — what's the task?",
+  "I hear the frustration. Give me another chance — what's the task?",
 ]
 const UNCLEAR_REPLIES = [
   "Sorry, I didn't catch that — could you say it again?",

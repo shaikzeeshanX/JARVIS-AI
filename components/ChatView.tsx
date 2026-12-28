@@ -40,6 +40,14 @@ function SourceChips({ sources }: { sources: Source[] }) {
   )
 }
 
+/** Links/source chips show only when the user explicitly asked for them.
+ *  Once asked anywhere in the conversation, chips show on all replies
+ *  (so a follow-up "show me the links for that" reveals earlier sources). */
+function askedForLinks(m: Message | undefined): boolean {
+  if (!m || m.role !== "user") return false
+  return /\b(links?|sources?|citations?|urls?)\b/i.test(m.content)
+}
+
 function DocChips({ docs }: { docs: string[] }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -64,7 +72,13 @@ function CommandCardView({ m }: { m: Message }) {
   return <CommandCard m={m} intent={intent} />
 }
 
-function Bubble({ m }: { m: Message }) {
+function Bubble({
+  m,
+  showSources = false,
+}: {
+  m: Message
+  showSources?: boolean
+}) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end animate-fade-up">
@@ -83,7 +97,7 @@ function Bubble({ m }: { m: Message }) {
       <div className="min-w-0 max-w-[92%] flex-1">
         <Markdown>{m.content}</Markdown>
         {m.docs && m.docs.length > 0 && <DocChips docs={m.docs} />}
-        {m.sources && m.sources.length > 0 && (
+        {showSources && m.sources && m.sources.length > 0 && (
           <SourceChips sources={m.sources} />
         )}
       </div>
@@ -128,7 +142,11 @@ export default function ChatView({
   const bubbles = (
     <>
       {messages.map((m) => (
-        <Bubble key={m.id} m={m} />
+        <Bubble
+          key={m.id}
+          m={m}
+          showSources={messages.some((x) => askedForLinks(x))}
+        />
       ))}
       {busy && (
         <div className="flex items-center gap-3 text-sm text-ink-500">

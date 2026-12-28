@@ -356,6 +356,29 @@ export default function Home() {
       }
     }
 
+    // Same-tab navigation (e.g. tapping a reset email link while JARVIS is
+    // already open on phone/desktop) only changes the URL hash — the mount
+    // effect does not rerun, so load the new token here instead of keeping
+    // the stale (already used) one.
+    const onHashChange = () => {
+      try {
+        const rawHash = window.location.hash.replace(/^#/, "")
+        const tok = new URLSearchParams(rawHash).get("jarvis-reset-password")
+        if (!tok) return
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`
+        )
+        resetHandledRef.current = true
+        setResetToken(tok)
+        setAuth("reset")
+      } catch {
+        /* ignore malformed hash */
+      }
+    }
+    window.addEventListener("hashchange", onHashChange)
+
     const run = async () => {
       // Password-reset link from the email: fragment token → reset screen.
       // Checked first and never auto-signs in — the user sets a new password
@@ -453,6 +476,7 @@ export default function Home() {
     void run()
     return () => {
       alive = false
+      window.removeEventListener("hashchange", onHashChange)
     }
   }, [enterSignedInAccount])
 

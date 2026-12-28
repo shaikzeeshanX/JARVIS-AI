@@ -1,7 +1,7 @@
 # 🚀 JARVIS — Your Personal AI Assistant
  personalised, with voice — built as a web app.
 
-**Live target:** `jarvis.adreesumer.com`
+**Live:** https://jarvis-nu-three-97.vercel.app
 
 ---
 
@@ -149,7 +149,7 @@ after every unlock. Size-capped, oldest trimmed first.
 
 ```
 app/page.tsx              Voice OS: command routing, streaming speech, picker flow
-app/api/auth/*            register · login · logout · me · unlock (server-verified)
+app/api/auth/*            register · login · unlock · switch · email-login · forgot-password · reset-password · me · logout (server-verified)
 app/api/memory/route.ts   Per-user conversation memory (Blob, private)
 app/api/chat/route.ts     The brain: knowledge + research → Ollama/OpenAI stream
 app/api/transcribe/route.ts Voice clip → text (Gemini audio or OpenAI-compatible Whisper)
@@ -204,3 +204,14 @@ Without a key, JARVIS automatically uses the free providers — citations work i
 - Voice **input** records with `MediaRecorder` (Chrome / Edge / Firefox / Safari) and transcribes through `/api/transcribe` using the configured AI provider (Gemini audio or OpenAI-compatible Whisper).
 - Allow microphone permission when the browser asks; tap 🎤 to start and ⏹ to finish and send.
 - Toggle speech output with **🔊** in the top bar, or stop any speech by using "stop".
+
+---
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup,
+environment variables and PR guidelines.
+
+## License
+
+[MIT](LICENSE) © 2026 Shaik Zeeshan

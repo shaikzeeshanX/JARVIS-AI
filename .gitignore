@@ -21,3 +21,11 @@ next-env.d.ts
 
 .vercel
 .env*
+!.env.example
+
+# local-only junk, private notes, temp scripts — never commit
+.dev.log
+/production.png
+/screenshot.png
+JARVIS_NOTES.md
+scripts/tmp-*.mjs

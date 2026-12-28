@@ -1,0 +1,36 @@
+name: Bug report
+description: Report something that isn't working
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Describe the problem clearly.
+      placeholder: e.g. After tapping the reset email link on my phone, I get "reset link is invalid or has expired".
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Type ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Environment
+      placeholder: e.g. Chrome on Android / Edge on Windows 11, live site or localhost
+  - type: textarea
+    attributes:
+      label: Screenshots or logs (optional)
+      description: >-
+        Attach screenshots if helpful. NEVER include API keys, tokens,
+        passwords or full secret values — redact them first.

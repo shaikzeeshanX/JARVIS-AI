@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement for JARVIS
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    attributes:
+      label: Problem
+      description: What are you trying to do that JARVIS can't do today?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposed solution
+      description: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Alternatives considered (optional)
+      description: Any workarounds or other approaches you tried.

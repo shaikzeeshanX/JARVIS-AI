@@ -684,7 +684,7 @@ export default function MessageInput({
             ? "Waiting for microphone permission…"
             : uploading
               ? "JARVIS is reading your files…"
-              : "Talk to JARVIS — or type a command…"
+              : "Ask JARVIS..."
 
   return (
     <div className="sticky bottom-0 z-20 mx-auto w-full max-w-2xl shrink-0 px-3 pb-4 pt-1">
@@ -757,9 +757,9 @@ export default function MessageInput({
         )}
 
         <div
-          className={`flex items-end gap-1.5 rounded-2xl border bg-panel/95 p-1.5 shadow-glow backdrop-blur transition ${
+          className={`flex items-end gap-1.5 rounded-2xl border bg-panel/95 p-1.5 shadow-[0_2px_10px_rgba(0,0,0,0.18)] backdrop-blur transition ${
             micActive
-              ? "border-sky-300/60 shadow-[0_0_26px_rgba(56,189,248,0.28)]"
+              ? "border-sky-300/60 shadow-[0_2px_12px_rgba(56,189,248,0.20)]"
               : "border-edge focus-within:border-arc/50"
           }`}
         >

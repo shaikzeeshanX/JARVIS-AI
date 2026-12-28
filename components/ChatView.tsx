@@ -100,7 +100,6 @@ export default function ChatView({
   split = false,
   composer,
   chatOpen = true,
-  onOpenChat,
 }: {
   messages: Message[]
   busy: boolean
@@ -117,7 +116,6 @@ export default function ChatView({
   composer?: React.ReactNode
   /** Whether the chat slide/panel is open. Closing it leaves only the voice UI. */
   chatOpen?: boolean
-  onOpenChat?: () => void
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -159,18 +157,7 @@ export default function ChatView({
     </div>
   ) : split ? (
     <>
-      {!chatOpen && onOpenChat && (
-        <button
-          type="button"
-          onClick={onOpenChat}
-          aria-label="Open chat panel"
-          title="Open chat"
-          className="absolute left-4 top-4 z-20 flex items-center gap-2 rounded-lg border border-edge bg-panel/85 px-3 py-2 text-xs font-medium text-ink-300 shadow-lg backdrop-blur transition hover:border-arc/40 hover:text-arc-bright"
-        >
-          <span aria-hidden="true">💬</span>
-          Open chat
-        </button>
-      )}
+      {/* Open/Close chat lives in the main top bar next to the status pill */}
 
       <div className="flex min-h-0 flex-1">
         {chatOpen && (

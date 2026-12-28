@@ -46,6 +46,7 @@ const NO_SPEECH_RESTART_MS = 12_000
 const MAX_UTTERANCE_MS = 25_000
 const SPEECH_LEVEL = 0.016
 const MIN_VOICED_MS = 240
+const WAVE_BARS = 44
 
 export default function MessageInput({
   onSend,
@@ -57,6 +58,7 @@ export default function MessageInput({
   speaking = false,
   onListeningChange,
   onVoiceLevel,
+  voiceLevel,
   lastAssistantText = "",
   voiceOn,
   uploading,
@@ -85,6 +87,8 @@ export default function MessageInput({
   onListeningChange?: (active: boolean) => void
   /** Live mic level 0..1 while speaking (drives calm light-blue brightening). */
   onVoiceLevel?: (level: number) => void
+  /** Live mic level 0..1 from the shell — drives the in-bar waveform. */
+  voiceLevel?: number
   /** Latest JARVIS reply text — used to spot mic echo during barge-in. */
   lastAssistantText?: string
   /** Selected assistant language code, forwarded to voice transcription. */
@@ -94,6 +98,7 @@ export default function MessageInput({
   const [micState, setMicState] = React.useState<MicState>("idle")
   const [micError, setMicError] = React.useState("")
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const [levelHistory, setLevelHistory] = React.useState<number[]>([])
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)
   const menuRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -617,6 +622,25 @@ export default function MessageInput({
     beginUtterance()
   }
 
+  /** Waveform stop/send: flush the current utterance (transcribe + reply)
+   *  instead of discarding it like a plain mic-off tap. */
+  function sendCurrentUtterance() {
+    if (processingRef.current) {
+      // Transcription already in flight — letting it finish sends the line;
+      // turning listening off stops it restarting afterwards.
+      stopListening()
+      return
+    }
+    const rec = recorderRef.current
+    if (rec && rec.state !== "inactive" && hasSpeechRef.current) {
+      listeningRef.current = false
+      setListening(false)
+      finishUtterance(false)
+      return
+    }
+    stopListening()
+  }
+
   // Capture runs continuously while listening is on. Speech heard while
   // JARVIS was generating is delivered here, the moment he finishes, so
   // hands-free conversation keeps flowing turn after turn without ever
@@ -685,6 +709,24 @@ export default function MessageInput({
             : uploading
               ? "JARVIS is reading your files…"
               : "Ask JARVIS..."
+
+  // Voice mode: while listening with no typed draft, the bar shows a live
+  // waveform instead of the textarea — bars stay tiny/dim in silence and
+  // grow bold with the user's voice level.
+  const showWaveform = micActive && !value.trim()
+  const bars = [
+    ...Array.from({ length: Math.max(0, WAVE_BARS - levelHistory.length) }, () => 0),
+    ...levelHistory,
+  ].slice(-WAVE_BARS)
+
+  React.useEffect(() => {
+    if (voiceLevel === undefined) return
+    setLevelHistory((prev) => [...prev.slice(-(WAVE_BARS - 1)), voiceLevel])
+  }, [voiceLevel])
+
+  React.useEffect(() => {
+    if (!micActive) setLevelHistory([])
+  }, [micActive])
 
   return (
     <div className="sticky bottom-0 z-20 mx-auto w-full max-w-2xl shrink-0 px-3 pb-6 pt-1">
@@ -779,25 +821,67 @@ export default function MessageInput({
             <span className="block text-lg leading-none">＋</span>
           </button>
 
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
-              e.target.style.height = "auto"
-              e.target.style.height = Math.min(e.target.scrollHeight, 180) + "px"
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                submit()
-              }
-            }}
-            placeholder={placeholder}
-            className="max-h-[180px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-ink-200 placeholder:text-ink-600 focus:outline-none"
-          />
+          {showWaveform ? (
+            <div
+              className="flex h-[42px] flex-1 items-center justify-center gap-[3px] px-2"
+              aria-hidden="true"
+            >
+              {bars.map((lvl, i) => {
+                const vary =
+                  0.55 + 0.45 * Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1)
+                const bold = lvl > 0.35
+                return (
+                  <span
+                    key={i}
+                    className={`rounded-full transition-all duration-100 ${
+                      bold ? "bg-sky-200" : "bg-sky-300/70"
+                    }`}
+                    style={{
+                      height: 3 + Math.round(lvl * 20 * vary),
+                      width: bold ? 4 : 3,
+                      opacity: 0.35 + lvl * 0.65,
+                    }}
+                  />
+                )
+              })}
+            </div>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value)
+                e.target.style.height = "auto"
+                e.target.style.height = Math.min(e.target.scrollHeight, 180) + "px"
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  submit()
+                }
+              }}
+              placeholder={placeholder}
+              className="max-h-[180px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-ink-200 placeholder:text-ink-600 focus:outline-none"
+            />
+          )}
 
+          {showWaveform ? (
+            <button
+              type="button"
+              onClick={() => sendCurrentUtterance()}
+              disabled={micBusy || micState === "transcribing"}
+              aria-label="Send voice message"
+              title="Send what you said"
+              className="mb-0.5 flex shrink-0 items-center justify-center rounded-full border border-edge bg-panel p-3 text-white transition hover:border-arc/50 disabled:cursor-wait disabled:opacity-50"
+            >
+              <span
+                className="block h-3 w-3 rounded-[2px] bg-white/90"
+                aria-hidden="true"
+              />
+            </button>
+          ) : (
+            <>
           {/* Microphone — tap once to keep listening; tap again (or say
               "stop") to turn off. Active state is light blue, never red. */}
           <button
@@ -876,6 +960,8 @@ export default function MessageInput({
           >
             {busy ? "…" : "Send"}
           </button>
+            </>
+          )}
         </div>
       </div>
 

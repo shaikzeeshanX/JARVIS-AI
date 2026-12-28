@@ -1385,19 +1385,20 @@ export default function Home() {
             </span>
           </div>
 
-          <div className="flex-1" />
-
-          {chatOpen && (active?.messages.length ?? 0) > 0 && (
+          {(active?.messages.length ?? 0) > 0 && (
             <button
               type="button"
-              onClick={() => setChatOpen(false)}
-              aria-label="Close chat panel"
-              title="Close chat"
-              className="rounded-full border border-edge px-2.5 py-1.5 text-xs text-ink-400 transition hover:border-arc/40 hover:text-ink-100"
+              onClick={() => setChatOpen((o) => !o)}
+              aria-label={chatOpen ? "Close chat panel" : "Open chat panel"}
+              title={chatOpen ? "Close chat" : "Open chat"}
+              className="ml-1 flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-void/60 px-3 py-1.5 text-[11px] font-medium text-ink-300 transition hover:border-arc/40 hover:text-ink-100"
             >
-              ✕
+              <span aria-hidden="true">{chatOpen ? "✕" : "💬"}</span>
+              {chatOpen ? "Close chat" : "Open chat"}
             </button>
           )}
+
+          <div className="flex-1" />
 
           <AccountPopover
             username={sessionUser}
@@ -1439,7 +1440,6 @@ export default function Home() {
           voiceLevel={voiceLevel}
           split={split}
           chatOpen={chatOpen}
-          onOpenChat={() => setChatOpen(true)}
           composer={
             <MessageInput
               onSend={send}
@@ -1454,6 +1454,7 @@ export default function Home() {
                 if (!active) setVoiceLevel(0)
               }}
               onVoiceLevel={setVoiceLevel}
+              voiceLevel={voiceLevel}
               lastAssistantText={
                 [...(active?.messages ?? [])]
                   .reverse()

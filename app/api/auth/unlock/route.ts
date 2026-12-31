@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   attachSession,
+  claimFeatureNotify,
   clearUnlockFailures,
   MAX_UNLOCK_FAILS,
   readThrottle,
@@ -109,11 +110,13 @@ export async function POST(req: NextRequest) {
       unlocked: true,
     })
     attachSession(res, token)
-    // Notify the user's Gmail; failures never block unlocking.
-    await sendFeatureNotificationEmail({
-      username: user.username,
-      email: user.email,
-    })
+    // Notify the user's Gmail (max once per 30 days); failures never block unlocking.
+    if (await claimFeatureNotify(user.username)) {
+      await sendFeatureNotificationEmail({
+        username: user.username,
+        email: user.email,
+      })
+    }
     return res
   } catch (e) {
     console.error("unlock failed:", e)

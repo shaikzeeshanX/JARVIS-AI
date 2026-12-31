@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   attachSession,
+  claimFeatureNotify,
   createUser,
   hashPassword,
   signSession,
@@ -46,11 +47,13 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     )
     attachSession(res, token)
-    // Notify the user's Gmail; failures never block account creation.
-    await sendFeatureNotificationEmail({
-      username: user.username,
-      email: user.email,
-    })
+    // Notify the user's Gmail (max once per 30 days); failures never block account creation.
+    if (await claimFeatureNotify(user.username)) {
+      await sendFeatureNotificationEmail({
+        username: user.username,
+        email: user.email,
+      })
+    }
     return res
   } catch (e: any) {
     if (e?.code === "user_exists") {

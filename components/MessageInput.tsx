@@ -41,9 +41,7 @@ import { detectCommand } from "@/lib/commands"
 
 type MicState = "idle" | "requesting" | "recording" | "transcribing" | "paused"
 
-const SILENCE_MS = 1000
-const NO_SPEECH_RESTART_MS = 12_000
-const MAX_UTTERANCE_MS = 25_000
+const MAX_UTTERANCE_MS = 180_000
 const SPEECH_LEVEL = 0.016
 const MIN_VOICED_MS = 240
 const WAVE_BARS = 44
@@ -216,7 +214,8 @@ export default function MessageInput({
     chunksRef.current = []
     hasSpeechRef.current = false
     discardChunkRef.current = false
-    pendingRef.current = null
+    // pendingRef intentionally kept: a line queued while JARVIS was busy
+    // is delivered by the busy/speaking effect even after the mic session ends.
     closeLevelMonitor()
     releaseStream()
     if (mountedRef.current) setMicState("idle")
@@ -272,15 +271,6 @@ export default function MessageInput({
     cb(level)
   }
 
-  function scheduleResume(delay = 550) {
-    clearResume()
-    if (!listeningRef.current) return
-    resumeTimerRef.current = window.setTimeout(() => {
-      resumeTimerRef.current = null
-      maybeStartUtterance()
-    }, delay)
-  }
-
   /** Stop the current utterance chunk; onstop decides send vs discard. */
   function finishUtterance(discard: boolean) {
     notifyVoiceLevel(0)
@@ -297,8 +287,9 @@ export default function MessageInput({
     }
     recorderRef.current = null
     chunksRef.current = []
-    if (listeningRef.current) scheduleResume(300)
-    else cleanupMicSession()
+    listeningRef.current = false
+    setListening(false)
+    cleanupMicSession()
   }
 
   function discardCurrentUtterance() {
@@ -362,30 +353,20 @@ export default function MessageInput({
       } else {
         voicedPollsRef.current = 0
       }
-      if (hasSpeechRef.current && now - lastSoundAtRef.current >= SILENCE_MS) {
+      // Manual voice-note flow: never auto-send on a pause and never
+      // discard a silent window — keep listening carefully until the
+      // user taps ■ (sendCurrentUtterance) or the safety cap hits.
+      if (now - utteranceStartRef.current >= MAX_UTTERANCE_MS) {
+        listeningRef.current = false
+        setListening(false)
         finishUtterance(false)
-        return
       }
-      if (!hasSpeechRef.current && now - utteranceStartRef.current >= NO_SPEECH_RESTART_MS) {
-        // Nobody spoke in this window — silently start a fresh window.
-        finishUtterance(true)
-        return
-      }
-    } else if (now - utteranceStartRef.current >= 6000) {
-      // No analyser available: fall back to fixed short chunks.
-      finishUtterance(false)
-      return
-    }
-    if (now - utteranceStartRef.current >= MAX_UTTERANCE_MS) {
+    } else if (now - utteranceStartRef.current >= MAX_UTTERANCE_MS) {
+      // No analyser available: still wait for the user, up to the cap.
+      listeningRef.current = false
+      setListening(false)
       finishUtterance(false)
     }
-  }
-
-  function maybeStartUtterance() {
-    if (!mountedRef.current || !listeningRef.current || processingRef.current) return
-    if (recorderRef.current && recorderRef.current.state !== "inactive") return
-    if (!streamRef.current) return
-    beginUtterance()
   }
 
   function beginUtterance() {
@@ -422,7 +403,9 @@ export default function MessageInput({
       monitorTimerRef.current = window.setInterval(() => monitorUtterance(rec), 120)
     } catch (err) {
       if (mountedRef.current) setMicError(describeMicError(err))
-      scheduleResume(1200)
+      listeningRef.current = false
+      setListening(false)
+      cleanupMicSession()
     }
   }
 
@@ -455,13 +438,10 @@ export default function MessageInput({
     if (!mountedRef.current) return
 
     if (discard) {
-      // Paused (JARVIS replying), no-speech window, or user turned mic off.
-      if (listeningRef.current) {
-        setMicState("paused")
-        scheduleResume(300)
-      } else {
-        cleanupMicSession()
-      }
+      // Manual flow: a discarded chunk ends the mic session (no auto-restart).
+      listeningRef.current = false
+      setListening(false)
+      cleanupMicSession()
       return
     }
 
@@ -473,12 +453,9 @@ export default function MessageInput({
     ) {
       // Too little real voicing (click/noise blip) — never transcribe it,
       // so room noise can't hallucinate fake user words.
-      if (listeningRef.current) {
-        setMicState("paused")
-        scheduleResume(300)
-      } else {
-        cleanupMicSession()
-      }
+      listeningRef.current = false
+      setListening(false)
+      cleanupMicSession()
       return
     }
 
@@ -567,21 +544,22 @@ export default function MessageInput({
     } finally {
       processingRef.current = false
       if (!mountedRef.current) return
-      if (listeningRef.current) {
-        // Keep listening: resume at once for dictation, or after JARVIS has
-        // finished replying when this line was sent as a conversation.
-        setMicState("paused")
-        scheduleResume(sentNow ? 700 : 250)
-      } else {
-        cleanupMicSession()
-      }
+      // Manual voice-note flow: the session ends after each completed
+      // note. A line queued while JARVIS was busy stays in pendingRef and
+      // is delivered by the busy/speaking effect when he becomes free.
+      void sentNow
+      listeningRef.current = false
+      setListening(false)
+      cleanupMicSession()
     }
   }
 
   async function toggleMic() {
     if (micState === "requesting") return
     if (listeningRef.current) {
-      stopListening()
+      // Dictation mode (draft present, so no ■ button): tap again to
+      // finish — the heard words are appended to the draft, not discarded.
+      sendCurrentUtterance()
       return
     }
     if (processingRef.current) return
@@ -638,6 +616,9 @@ export default function MessageInput({
       finishUtterance(false)
       return
     }
+    if (rec && rec.state !== "inactive") {
+      setMicError("I didn't hear any speech in that recording. Please try again.")
+    }
     stopListening()
   }
 
@@ -649,7 +630,7 @@ export default function MessageInput({
     busyRef.current = busy
     speakingRef.current = speaking
     if (speaking) lastSpeakingAtRef.current = Date.now()
-    if (!listeningRef.current || processingRef.current) return
+    if (processingRef.current) return
     if (!busy && !speaking && pendingRef.current) {
       const text = pendingRef.current
       pendingRef.current = null
@@ -699,7 +680,9 @@ export default function MessageInput({
   const micBusy = micState === "requesting"
   const placeholder =
     micState === "recording"
-      ? "Listening… just speak — JARVIS replies, then keeps listening"
+      ? value.trim()
+        ? "Listening… speak, then tap the mic again to add your words"
+        : "Listening… speak freely, then tap ■ to send"
       : micState === "paused"
         ? "Mic on — waiting for JARVIS to finish, then listening again…"
         : micState === "transcribing"
@@ -893,14 +876,14 @@ export default function MessageInput({
               micState === "requesting"
                 ? "Waiting for microphone permission…"
                 : listening
-                  ? "Listening on — tap to turn off (or say “stop”)"
+                  ? "Listening on — tap to finish (or say “stop” to end voice)"
                   : micState === "transcribing"
                     ? "Transcribing…"
-                    : "Turn on mic — speak naturally, JARVIS keeps listening"
+                    : "Turn on mic — speak, then tap to finish"
             }
             aria-label={
               listening
-                ? "Turn off microphone listening"
+                ? "Finish voice recording"
                 : micState === "transcribing"
                   ? "Transcribing voice input"
                   : "Turn on microphone listening"

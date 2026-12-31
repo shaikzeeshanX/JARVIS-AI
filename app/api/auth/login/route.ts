@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   attachSession,
+  claimFeatureNotify,
   readUser,
   signSession,
   usernameForEmail,
@@ -48,11 +49,13 @@ export async function POST(req: NextRequest) {
       user: { username: user.username, email: user.email },
     })
     attachSession(res, token)
-    // Notify the user's Gmail; failures never block sign-in.
-    await sendFeatureNotificationEmail({
-      username: user.username,
-      email: user.email,
-    })
+    // Notify the user's Gmail (max once per 30 days); failures never block sign-in.
+    if (await claimFeatureNotify(user.username)) {
+      await sendFeatureNotificationEmail({
+        username: user.username,
+        email: user.email,
+      })
+    }
     return res
   } catch (e) {
     console.error("login failed:", e)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
   attachSession,
+  claimFeatureNotify,
   clearUnlockFailures,
   MAX_UNLOCK_FAILS,
   readThrottle,
@@ -103,7 +104,10 @@ export async function POST(req: NextRequest) {
 
     // Notify the account's Gmail unless it is already the active session.
     const current = sessionFromRequest(req)
-    if (current?.u?.toLowerCase() !== user.username.toLowerCase()) {
+    if (
+      current?.u?.toLowerCase() !== user.username.toLowerCase() &&
+      (await claimFeatureNotify(user.username))
+    ) {
       await sendFeatureNotificationEmail({
         username: user.username,
         email: user.email,

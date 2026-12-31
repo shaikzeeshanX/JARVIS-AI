@@ -545,6 +545,47 @@ export async function recordResetWindow(
   return next
 }
 
+/** Feature-email throttle: at most once per 30 days per user, so routine
+ *  sign-ins/unlocks don't spam inboxes or burn mail quota. Returns true
+ *  (and records the slot) when a feature email may go out now. */
+export const FEATURE_NOTIFY_MIN_GAP_MS = 30 * 24 * 60 * 60_000
+
+const featureNotifyPath = (username: string) =>
+  `throttle/notify_u_${username.toLowerCase()}.json`
+
+export async function claimFeatureNotify(username: string): Promise<boolean> {
+  try {
+    const found = await get(featureNotifyPath(username), {
+      access: ACCESS,
+      useCache: false,
+    })
+    if (found) {
+      const state = JSON.parse(await new Response(found.stream).text()) as {
+        last?: unknown
+      }
+      const last = typeof state.last === "number" ? state.last : 0
+      if (Date.now() - last < FEATURE_NOTIFY_MIN_GAP_MS) return false
+    }
+  } catch {
+    /* no record yet — allow */
+  }
+  try {
+    await put(
+      featureNotifyPath(username),
+      JSON.stringify({ last: Date.now() }),
+      {
+        access: ACCESS,
+        allowOverwrite: true,
+        addRandomSuffix: false,
+        contentType: "application/json",
+      }
+    )
+  } catch {
+    /* best effort — never block sign-in for throttling */
+  }
+  return true
+}
+
 // ── Shared validation ─────────────────────────────────────────
 
 export const validators = {

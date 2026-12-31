@@ -40,6 +40,11 @@ export default function Sidebar({
   onTogglePin,
   onOpenSettings,
   onOpenAbout,
+  onOpenHelp,
+  onOpenKnowledgeBase,
+  onOpenTerminal,
+  onExportChat,
+  canExport = false,
   onSignOut,
   collapsed,
   theme,
@@ -55,6 +60,11 @@ export default function Sidebar({
   onTogglePin: (id: string) => void
   onOpenSettings: () => void
   onOpenAbout: () => void
+  onOpenHelp?: () => void
+  onOpenKnowledgeBase?: () => void
+  onOpenTerminal?: () => void
+  onExportChat?: () => void
+  canExport?: boolean
   onSignOut: () => void
   collapsed: boolean
   theme: ThemeId
@@ -393,6 +403,71 @@ export default function Sidebar({
               </div>
             )}
           </div>
+
+          {onOpenHelp && (
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              aria-label="Help and commands"
+              title="Help & commands"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+            >
+              <span className="w-4 text-center text-[15px] font-semibold">?</span>
+              Help &amp; commands
+            </button>
+          )}
+
+          {onExportChat && (
+            <button
+              type="button"
+              onClick={onExportChat}
+              disabled={!canExport}
+              aria-label="Export chat as Markdown"
+              title="Export chat (.md)"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-400"
+            >
+              <span className="w-4 text-center text-[15px]">↓</span>
+              Export chat
+            </button>
+          )}
+
+          {onOpenKnowledgeBase && (
+            <button
+              type="button"
+              onClick={onOpenKnowledgeBase}
+              aria-label="Open knowledge base"
+              title="Knowledge base"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+            >
+              <span className="w-4 text-center text-[14px]">📚</span>
+              Knowledge base
+            </button>
+          )}
+
+          {onOpenTerminal && (
+            <button
+              type="button"
+              onClick={onOpenTerminal}
+              aria-label="Open account terminal"
+              title="Account terminal"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+            >
+              <span className="w-4 text-center font-mono text-[13px]">&gt;_</span>
+              Account terminal
+            </button>
+          )}
+
+          <a
+            href="https://github.com/shaikzeeshanX/JARVIS-AI/issues/new"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Report an issue on GitHub"
+            title="Report an issue"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-ink-400 transition hover:bg-edge/40 hover:text-ink-100"
+          >
+            <span className="w-4 text-center text-[13px]">🐞</span>
+            Report issue
+          </a>
 
           <button
             type="button"

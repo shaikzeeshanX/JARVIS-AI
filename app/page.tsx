@@ -8,6 +8,7 @@ import JarvisOrb from "@/components/JarvisOrb"
 import KnowledgePanel from "@/components/KnowledgePanel"
 import SettingsPanel from "@/components/SettingsPanel"
 import AboutPanel from "@/components/AboutPanel"
+import HelpPanel from "@/components/HelpPanel"
 import LoginTerminal from "@/components/LoginTerminal"
 import AccountPopover from "@/components/AccountPopover"
 import type { Conversation, DocExcerpt, Message, Source } from "@/lib/types"
@@ -278,6 +279,7 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = React.useState(false)
   const [kbOpen, setKbOpen] = React.useState(false)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [helpOpen, setHelpOpen] = React.useState(false)
   const [aboutOpen, setAboutOpen] = React.useState(false)
   const [signOutOpen, setSignOutOpen] = React.useState(false)
   const [switchOpen, setSwitchOpen] = React.useState(false)
@@ -590,6 +592,42 @@ export default function Home() {
         })
     }, 1400)
   }, [])
+
+  /** Download the active conversation as a Markdown file. */
+  const exportActiveChat = React.useCallback(() => {
+    const convo =
+      conversations.find((c) => c.id === activeIdRef.current) ??
+      conversations[0]
+    if (!convo || convo.messages.length === 0) return
+    const lines: string[] = [
+      "# JARVIS Chat",
+      "",
+      `Exported: ${new Date().toLocaleString()}`,
+      "",
+    ]
+    for (const m of convo.messages) {
+      lines.push(m.role === "user" ? "## You" : "## JARVIS", "", m.content, "")
+      if (m.sources && m.sources.length > 0) {
+        lines.push(
+          "Sources:",
+          "",
+          ...m.sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`),
+          ""
+        )
+      }
+    }
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `jarvis-chat-${new Date().toISOString().slice(0, 10)}.md`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }, [conversations])
 
   const openFilePicker = React.useCallback(() => {
     filesPromptRef.current = Date.now()
@@ -1423,6 +1461,14 @@ export default function Home() {
         onTogglePin={togglePinChat}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+        onOpenKnowledgeBase={() => setKbOpen(true)}
+        onOpenTerminal={() => {
+          setTerminalHint("terminal")
+          setTerminalOpen(true)
+        }}
+        onExportChat={exportActiveChat}
+        canExport={(active?.messages.length ?? 0) > 0}
         onSignOut={() => setSignOutOpen(true)}
         collapsed={!sidebarOpen}
         theme={theme}
@@ -1593,6 +1639,8 @@ export default function Home() {
       />
 
       <AboutPanel open={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Switch-account confirmation — requires moving to the terminal */}
       {switchOpen && (

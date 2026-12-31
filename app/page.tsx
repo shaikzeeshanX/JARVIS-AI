@@ -322,6 +322,8 @@ export default function Home() {
   const loadedRef = React.useRef(false)
   const sessionUserRef = React.useRef<string | null>(null)
   sessionUserRef.current = sessionUser
+  const authRef = React.useRef(auth)
+  authRef.current = auth
   const memLoadedRef = React.useRef(false)
   // Rotates calm replies for rubbish/abusive input so they stay fresh.
   const abusiveCountRef = React.useRef(0)
@@ -392,6 +394,21 @@ export default function Home() {
     setAiNotice(true)
     setTerminalOpen(false)
     setSwitchOpen(false)
+    // Fresh chat on every open (not while already in): previous chats stay
+    // in history; the present session starts empty until the first message.
+    if (!changing && authRef.current !== "in") {
+      const reusableEmpty = conversationsRef.current.find(
+        (c) => c.messages.length === 0
+      )
+      if (reusableEmpty) {
+        setActiveId(reusableEmpty.id)
+      } else {
+        const fresh = newConversation()
+        setConversations((prev) => [fresh, ...prev])
+        setActiveId(fresh.id)
+        activeIdRef.current = fresh.id
+      }
+    }
     // Session-open animation: reactor boot + progress, then the dashboard.
     if (sessionFxTimerRef.current) clearTimeout(sessionFxTimerRef.current)
     setSessionFx({ kind: "boot", username: target.username })
@@ -721,22 +738,20 @@ export default function Home() {
         if (!alive || !Array.isArray(data?.conversations)) return
         const remote = data.conversations as Conversation[]
         if (remote.length === 0) return
-        setConversations((prev) => {
-          const byId = new Map(remote.map((c) => [c.id, c]))
-          // Local newer copy wins for the same id.
-          for (const c of prev) {
-            const r = byId.get(c.id)
-            if (!r || (c.updatedAt ?? 0) >= (r.updatedAt ?? 0)) byId.set(c.id, c)
-          }
-          const merged = [...byId.values()].sort(
-            (a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
-          )
-          return merged
-        })
+        const byId = new Map(remote.map((c) => [c.id, c]))
+        // Local newer copy wins for the same id.
+        for (const c of conversationsRef.current) {
+          const r = byId.get(c.id)
+          if (!r || (c.updatedAt ?? 0) >= (r.updatedAt ?? 0)) byId.set(c.id, c)
+        }
+        const merged = [...byId.values()].sort(
+          (a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
+        )
+        setConversations(merged)
+        // Keep the current (fresh) session if it survived the merge —
+        // reopening JARVIS starts a new chat, history stays in the list.
         setActiveId((current) =>
-          current && remote.some((r) => r.id === current)
-            ? current
-            : remote[0].id
+          current && byId.has(current) ? current : merged[0].id
         )
       })
       .catch(() => {})

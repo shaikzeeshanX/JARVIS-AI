@@ -73,6 +73,7 @@ export default function Sidebar({
   email?: string | null
 }) {
   const [query, setQuery] = React.useState("")
+  const [showAllHistory, setShowAllHistory] = React.useState(false)
   const [themeOpen, setThemeOpen] = React.useState(false)
   // Hover/focus preview only — applied visually, committed on click-select.
   const [previewTheme, setPreviewTheme] = React.useState<ThemeId | null>(null)
@@ -123,13 +124,20 @@ export default function Sidebar({
   )
 
   const q = query.trim().toLowerCase()
+  // Default: only pinned + the present session. Everything else stays
+  // behind "See more" (searching always shows every match).
+  const hiddenCount = sorted.filter(
+    (c) => !c.pinned && c.id !== activeId
+  ).length
   const visible = q
     ? sorted.filter(
         (c) =>
           c.title.toLowerCase().includes(q) ||
           c.messages.some((m) => m.content.toLowerCase().includes(q))
       )
-    : sorted
+    : showAllHistory
+      ? sorted
+      : sorted.filter((c) => c.pinned || c.id === activeId)
 
   return (
     <aside
@@ -244,6 +252,24 @@ export default function Sidebar({
             </button>
           </div>
         ))}
+        {!q && hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAllHistory((v) => !v)}
+            aria-expanded={showAllHistory}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-ink-500 transition hover:bg-edge/40 hover:text-arc-bright"
+          >
+            {showAllHistory ? "See less" : `See more (${hiddenCount} more)`}
+            <span
+              className={`text-[9px] transition-transform ${
+                showAllHistory ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            >
+              ▾
+            </span>
+          </button>
+        )}
       </nav>
 
       {/* Signed-in account session moved below Settings (end of sidebar) */}

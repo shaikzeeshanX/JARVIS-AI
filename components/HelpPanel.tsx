@@ -42,15 +42,13 @@ function Section({
       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-ink-500">
         {title}
       </h3>
-      <div className="space-y-2">
+      <div className="space-y-3">
         {rows.map(([cmd, desc]) => (
-          <div key={cmd} className="flex items-start justify-between gap-3">
-            <span className="shrink-0 rounded-md border border-edge bg-void/60 px-2 py-1 font-mono text-[11px] text-arc-bright">
+          <div key={cmd} className="space-y-1">
+            <span className="inline-block rounded-md border border-edge bg-void/60 px-2 py-1 font-mono text-[11px] text-arc-bright">
               {cmd}
             </span>
-            <span className="text-right text-xs leading-5 text-ink-400">
-              {desc}
-            </span>
+            <p className="text-xs leading-5 text-ink-400">{desc}</p>
           </div>
         ))}
       </div>

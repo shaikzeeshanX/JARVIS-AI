@@ -190,7 +190,7 @@ export default function Sidebar({
         History
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2 pb-4">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-4">
         {conversations.length === 0 && (
           <p className="px-3 py-6 text-sm text-ink-600">
             No conversations yet. Ask me anything to begin.
@@ -246,48 +246,10 @@ export default function Sidebar({
         ))}
       </nav>
 
-      {/* Signed-in account session */}
-      <div className="border-t border-edge px-2 pt-2">
-        <div
-          className="rounded-xl border border-edge bg-void/50 p-2.5 shadow-sm"
-          aria-label="Signed-in account"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-xs font-semibold text-ink-100">
-                  {username || "Signed in"}
-                </span>
-                <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
-                  Signed in
-                </span>
-              </div>
-              <p
-                className="mt-0.5 truncate text-[11px] text-ink-500"
-                title={email ?? undefined}
-              >
-                {email || "Gmail not linked"}
-              </p>
-              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-arc/25 bg-arc/10 px-1.5 py-1">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                <span className="truncate text-[10px] text-ink-400">
-                  <span className="font-semibold text-arc-bright">JARVIS AI</span>{" "}
-                  · Ready to help
-                </span>
-              </div>
-            </div>
-            <AccountAvatar
-              username={username || "User"}
-              email={email}
-              size={44}
-              showStatus
-            />
-          </div>
-        </div>
-      </div>
+      {/* Signed-in account session moved below Settings (end of sidebar) */}
 
       {/* Bottom navigation: About, Theme button (collapsed), Sign out, Settings */}
-      <div className="p-2">
+      <div className="shrink-0 p-2">
         <div className="space-y-1">
           <button
             type="button"
@@ -497,6 +459,46 @@ export default function Sidebar({
             <span className="w-4 text-center text-[15px]">⚙</span>
             Settings
           </button>
+        </div>
+      </div>
+
+      {/* Signed-in account session — pinned at the very bottom, below Settings */}
+      <div className="shrink-0 px-2 pb-2">
+        <div
+          className="rounded-xl border border-edge bg-void/50 p-2.5 shadow-sm"
+          aria-label="Signed-in account"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-semibold text-ink-100">
+                  {username || "Signed in"}
+                </span>
+                <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
+                  Signed in
+                </span>
+              </div>
+              <p
+                className="mt-0.5 truncate text-[11px] text-ink-500"
+                title={email ?? undefined}
+              >
+                {email || "Gmail not linked"}
+              </p>
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-arc/25 bg-arc/10 px-1.5 py-1">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                <span className="truncate text-[10px] text-ink-400">
+                  <span className="font-semibold text-arc-bright">JARVIS AI</span>{" "}
+                  · Ready to help
+                </span>
+              </div>
+            </div>
+            <AccountAvatar
+              username={username || "User"}
+              email={email}
+              size={44}
+              showStatus
+            />
+          </div>
         </div>
       </div>
     </aside>

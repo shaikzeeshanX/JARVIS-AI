@@ -133,22 +133,31 @@ export default function ChatView({
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null)
 
-  // Panel mount deferral so the close animation can play before unmount.
-  const [panelMounted, setPanelMounted] = React.useState(chatOpen)
+  // Panel stays mounted (scroll position + bubbles preserved); closing
+  // plays a fade/slide-out, then display:none. No width/layout animation
+  // (that caused jank) — only opacity/transform on the section itself.
+  const [panelHidden, setPanelHidden] = React.useState(!chatOpen)
   const [panelClosing, setPanelClosing] = React.useState(false)
   React.useEffect(() => {
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
     if (chatOpen) {
-      setPanelMounted(true)
+      setPanelHidden(false)
       setPanelClosing(false)
-    } else if (panelMounted) {
-      setPanelClosing(true)
-      const t = window.setTimeout(() => {
-        setPanelMounted(false)
-        setPanelClosing(false)
-      }, 260)
-      return () => window.clearTimeout(t)
+    } else if (!panelHidden) {
+      if (reduce) {
+        setPanelHidden(true)
+      } else {
+        setPanelClosing(true)
+        const t = window.setTimeout(() => {
+          setPanelHidden(true)
+          setPanelClosing(false)
+        }, 260)
+        return () => window.clearTimeout(t)
+      }
     }
-  }, [chatOpen, panelMounted])
+  }, [chatOpen, panelHidden])
 
   React.useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -195,12 +204,13 @@ export default function ChatView({
       {/* Open/Close chat lives in the main top bar next to the status pill */}
 
       <div className="flex min-h-0 flex-1">
-        {panelMounted && (
-          <section
-            className={`flex min-h-0 min-w-0 flex-1 flex-col panel-anim ${
+        <section
+            className={`min-h-0 min-w-0 flex-1 flex-col panel-anim ${
+              panelHidden ? "hidden" : "flex"
+            } ${
               panelClosing
                 ? "animate-[panelOutLeft_240ms_ease-in_both]"
-                : "animate-[panelInLeft_300ms_ease-out_both]"
+                : "animate-[panelInLeft_260ms_ease-out_both]"
             }`}
           >
             {/* No inner chat header — the close action lives in the main top bar */}
@@ -209,20 +219,19 @@ export default function ChatView({
                 {bubbles}
               </div>
             </div>
-          </section>
-        )}
+        </section>
 
         <aside
           className={`${
-            panelMounted
+            !panelHidden
               ? "hidden w-1/2 border-l border-edge lg:flex"
               : "flex w-full border-l-0"
-          } shrink-0 items-center justify-center overflow-hidden bg-void/40 px-4 py-4 transition-[width] duration-300`}
+          } shrink-0 items-center justify-center overflow-hidden bg-void/40 px-4 py-4`}
         >
           {/* Big cube frame, clipped so the pulse stays contained. */}
           <div
-            className={`aspect-square transition-all duration-300 ${
-              panelMounted ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
+            className={`aspect-square ${
+              !panelHidden ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
             } max-w-full overflow-hidden`}
           >
             <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} />

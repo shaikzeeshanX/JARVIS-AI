@@ -71,12 +71,17 @@ export default function SettingsPanel({
       setMounted(true)
       setClosing(false)
     } else if (mounted) {
-      setClosing(true)
-      const t = window.setTimeout(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setMounted(false)
         setClosing(false)
-      }, 260)
-      return () => window.clearTimeout(t)
+      } else {
+        setClosing(true)
+        const t = window.setTimeout(() => {
+          setMounted(false)
+          setClosing(false)
+        }, 260)
+        return () => window.clearTimeout(t)
+      }
     }
   }, [open, mounted])
 

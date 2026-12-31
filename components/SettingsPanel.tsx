@@ -63,7 +63,24 @@ export default function SettingsPanel({
     return () => window.removeEventListener("keydown", onKey)
   }, [open, onClose])
 
-  if (!open) return null
+  // Mount deferral so the close animation can play before unmount.
+  const [mounted, setMounted] = React.useState(open)
+  const [closing, setClosing] = React.useState(false)
+  React.useEffect(() => {
+    if (open) {
+      setMounted(true)
+      setClosing(false)
+    } else if (mounted) {
+      setClosing(true)
+      const t = window.setTimeout(() => {
+        setMounted(false)
+        setClosing(false)
+      }, 260)
+      return () => window.clearTimeout(t)
+    }
+  }, [open, mounted])
+
+  if (!mounted) return null
 
   const currentLang = languageByCode(settings.language)
 
@@ -87,13 +104,22 @@ export default function SettingsPanel({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onClose} />
+      <div
+        className={`absolute inset-0 bg-black/65 backdrop-blur-sm transition-opacity duration-200 ${
+          closing ? "opacity-0" : "opacity-100"
+        }`}
+        onClick={onClose}
+      />
 
       <div
         role="dialog"
         aria-modal="true"
         aria-label="JARVIS settings"
-        className="relative w-full max-w-md rounded-2xl border border-edge bg-panel shadow-2xl animate-fade-up"
+        className={`relative w-full max-w-md rounded-2xl border border-edge bg-panel shadow-2xl ${
+          closing
+            ? "panel-anim animate-[panelOutCenter_240ms_ease-in_both]"
+            : "animate-fade-up"
+        }`}
       >
         <header className="flex items-center justify-between border-b border-edge px-5 py-4">
           <div>

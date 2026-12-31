@@ -217,6 +217,56 @@ function abusiveOnlyReply(text: string, variant = 0): string | null {
   return ABUSIVE_REPLIES[Math.abs(variant) % ABUSIVE_REPLIES.length]
 }
 
+/** Full-screen session transition: reactor + staged lines + progress bar.
+ *  Boot grows the bar (session opening); shutdown drains it (closing). */
+function SessionFxOverlay({
+  fx,
+}: {
+  fx: { kind: "boot" | "shutdown"; username?: string }
+}) {
+  const boot = fx.kind === "boot"
+  const lines = boot
+    ? [
+        "Verifying identity…",
+        `Session opened${fx.username ? ` — welcome, ${fx.username}` : ""}`,
+      ]
+    : ["Closing session…", "Signing out safely…", "Session closed."]
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-void/95 backdrop-blur-sm animate-[sessionOverlayIn_0.25s_ease_both]">
+      <div className="flex flex-col items-center gap-5 px-6 text-center">
+        <div
+          className={boot ? "" : "opacity-60 saturate-50 transition-opacity duration-700"}
+        >
+          <JarvisOrb size={104} busy={boot} />
+        </div>
+        <div className="space-y-1.5 font-mono text-[13px]">
+          {lines.map((line, i) => (
+            <div
+              key={line}
+              className="session-fx-line animate-[sessionLineIn_0.5s_ease_both] text-ink-200"
+              style={{ animationDelay: `${150 + i * 350}ms` }}
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+        <div className="h-1 w-52 overflow-hidden rounded-full bg-edge/60">
+          <div
+            className={`session-fx-bar h-full w-full origin-left rounded-full ${
+              boot
+                ? "bg-arc animate-[sessionBarGrow_1.3s_ease_both]"
+                : "bg-orange-400 animate-[sessionBarDrain_1.2s_ease_both]"
+            }`}
+          />
+        </div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-ink-500">
+          {boot ? "Jarvis session" : "Session closed"}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Home() {
   const [conversations, setConversations] = React.useState<Conversation[]>([])
   const [activeId, setActiveId] = React.useState<string | null>(null)
@@ -251,6 +301,12 @@ export default function Home() {
   const [sessionUser, setSessionUser] = React.useState<string | null>(null)
   const [sessionEmail, setSessionEmail] = React.useState<string | null>(null)
   const [aiNotice, setAiNotice] = React.useState(false)
+  /** Session open (boot) / close (shutdown) transition overlay. */
+  const [sessionFx, setSessionFx] = React.useState<{
+    kind: "boot" | "shutdown"
+    username?: string
+  } | null>(null)
+  const sessionFxTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [memReady, setMemReady] = React.useState(false)
   // Presence layout by default: JARVIS's cube keeps the right side of the
   // screen during a typed conversation too, not only when you speak.
@@ -334,6 +390,10 @@ export default function Home() {
     setAiNotice(true)
     setTerminalOpen(false)
     setSwitchOpen(false)
+    // Session-open animation: reactor boot + progress, then the dashboard.
+    if (sessionFxTimerRef.current) clearTimeout(sessionFxTimerRef.current)
+    setSessionFx({ kind: "boot", username: target.username })
+    sessionFxTimerRef.current = setTimeout(() => setSessionFx(null), 1500)
     setAuth("in")
   }, [])
 
@@ -487,39 +547,48 @@ export default function Home() {
     return () => window.clearTimeout(timer)
   }, [auth, aiNotice])
 
-  /** Sign out + wipe this device's local user data, back to the fresh gate. */
+  /** Sign out + wipe this device's local user data, back to the fresh gate.
+   *  Plays the session-close animation first, then signs out. */
   const signOut = React.useCallback(() => {
+    if (sessionFxTimerRef.current) clearTimeout(sessionFxTimerRef.current)
     stopSpeaking()
-    clearAccountHint()
-    filesPromptRef.current = 0
-    setKbOpen(false)
-    setSettingsOpen(false)
-    setAboutOpen(false)
-    setSignOutOpen(false)
-    setSwitchOpen(false)
-    setTerminalOpen(false)
-    setMicListening(false)
-    setVoiceLevel(0)
-    setChatOpen(true)
-    setAiNotice(false)
-    setUploadError("")
-    setMemReady(false)
-    memLoadedRef.current = false
-    abortRef.current = true
-    stopRequestedRef.current = true
-    setBusy(false)
-    void fetch("/api/auth/logout", { method: "POST" })
-      .catch(() => {})
-      .finally(() => {
-        clearLocalUserData()
-        const fresh = newConversation()
-        setConversations([fresh])
-        setActiveId(fresh.id)
-        activeIdRef.current = fresh.id
-        setSessionUser(null)
-        setSessionEmail(null)
-        setAuth("gate")
-      })
+    setSessionFx({
+      kind: "shutdown",
+      username: sessionUserRef.current ?? undefined,
+    })
+    sessionFxTimerRef.current = setTimeout(() => {
+      clearAccountHint()
+      filesPromptRef.current = 0
+      setKbOpen(false)
+      setSettingsOpen(false)
+      setAboutOpen(false)
+      setSignOutOpen(false)
+      setSwitchOpen(false)
+      setTerminalOpen(false)
+      setMicListening(false)
+      setVoiceLevel(0)
+      setChatOpen(true)
+      setAiNotice(false)
+      setUploadError("")
+      setMemReady(false)
+      memLoadedRef.current = false
+      abortRef.current = true
+      stopRequestedRef.current = true
+      setBusy(false)
+      void fetch("/api/auth/logout", { method: "POST" })
+        .catch(() => {})
+        .finally(() => {
+          clearLocalUserData()
+          const fresh = newConversation()
+          setConversations([fresh])
+          setActiveId(fresh.id)
+          activeIdRef.current = fresh.id
+          setSessionUser(null)
+          setSessionEmail(null)
+          setAuth("gate")
+          setSessionFx(null)
+        })
+    }, 1400)
   }, [])
 
   const openFilePicker = React.useCallback(() => {
@@ -1298,20 +1367,24 @@ export default function Home() {
   // ── In-app account terminal (open ~terminal / add / switch) ──
   if (terminalOpen) {
     return (
-      <LoginTerminal
-        mode="gate"
-        username={sessionUser ?? undefined}
-        email={sessionEmail}
-        startHint={terminalHint}
-        onAuth={enterSignedInAccount}
-        onBack={() => setTerminalOpen(false)}
-        onSwitchAccount={signOut}
-      />
+      <>
+        {sessionFx && <SessionFxOverlay fx={sessionFx} />}
+        <LoginTerminal
+          mode="gate"
+          username={sessionUser ?? undefined}
+          email={sessionEmail}
+          startHint={terminalHint}
+          onAuth={enterSignedInAccount}
+          onBack={() => setTerminalOpen(false)}
+          onSwitchAccount={signOut}
+        />
+      </>
     )
   }
 
   return (
     <main className="relative isolate flex h-screen overflow-hidden">
+      {sessionFx && <SessionFxOverlay fx={sessionFx} />}
       {/* Theme backdrop (animated for Aurora / Neon / Matrix) */}
       <div className="jarvis-backdrop pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
 

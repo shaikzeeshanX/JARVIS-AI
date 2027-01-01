@@ -45,13 +45,11 @@ const RULES: Rule[] = [
     // Research session is entered ONLY with the exact terminal command
     // (/open ~research) — typed in chat or the account terminal.
     kind: "research-open",
-    patterns: [/^(\/open\s+~?research|open\s+~?research)$/i],
+    patterns: [/^\/?open\s+~research$/i],
   },
   {
     kind: "research-close",
-    patterns: [
-      /^(\/close\s+~?research|close research|exit research|leave research)$/i,
-    ],
+    patterns: [/^\/?close\s+~research$/i],
   },
   {
     kind: "stop",

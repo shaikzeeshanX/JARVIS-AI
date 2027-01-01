@@ -47,4 +47,6 @@ export interface Conversation {
   updatedAt: number
   /** Pinned conversations stay at the top of the sidebar history. */
   pinned?: boolean
+  /** Research-session conversations keep a history separate from normal chat. */
+  research?: boolean
 }

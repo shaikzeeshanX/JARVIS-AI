@@ -880,6 +880,21 @@ export default function Home() {
       researchModeRef.current = true
       setResearchMode(true)
       setResearchSplash(false)
+      // Fresh research chat on every entry — research history stays
+      // separate from normal chat history.
+      const reusable = conversationsRef.current.find(
+        (c) => c.research && c.messages.length === 0
+      )
+      if (reusable) {
+        setActiveId(reusable.id)
+        activeIdRef.current = reusable.id
+      } else {
+        const fresh = { ...newConversation(), research: true }
+        setConversations((prev) => [fresh, ...prev])
+        setActiveId(fresh.id)
+        activeIdRef.current = fresh.id
+      }
+      setChatOpen(true)
       runLocal(
         "Research session open. I'll answer with deeper, source-backed detail."
       )
@@ -893,6 +908,20 @@ export default function Home() {
     }
     researchModeRef.current = false
     setResearchMode(false)
+    // Fresh normal chat on exit — normal/research histories stay separate.
+    const reusableNormal = conversationsRef.current.find(
+      (c) => !c.research && c.messages.length === 0
+    )
+    if (reusableNormal) {
+      setActiveId(reusableNormal.id)
+      activeIdRef.current = reusableNormal.id
+    } else {
+      const fresh = newConversation()
+      setConversations((prev) => [fresh, ...prev])
+      setActiveId(fresh.id)
+      activeIdRef.current = fresh.id
+    }
+    setChatOpen(true)
     runLocal("Research mode closed — back to normal chat.")
   }
 
@@ -963,7 +992,7 @@ export default function Home() {
         }
 
         case "clear": {
-          const fresh = newConversation()
+          const fresh = { ...newConversation(), research: researchModeRef.current }
           setConversations((prev) => [fresh, ...prev])
           setActiveId(fresh.id)
           const say = intent.say ?? "Conversation cleared."
@@ -1307,7 +1336,7 @@ export default function Home() {
   const newChat = () => {
     stopSpeaking()
     setChatOpen(true)
-    const c = newConversation()
+    const c = { ...newConversation(), research: researchModeRef.current }
     setConversations((prev) => [c, ...prev])
     setActiveId(c.id)
   }
@@ -1322,7 +1351,7 @@ export default function Home() {
     setConversations((prev) => {
       const next = prev.filter((c) => c.id !== id)
       if (next.length === 0) {
-        const c = newConversation()
+        const c = { ...newConversation(), research: researchModeRef.current }
         setActiveId(c.id)
         return [c]
       }
@@ -1529,6 +1558,10 @@ export default function Home() {
             setTerminalOpen(false)
             enterResearchMode()
           }}
+          onCloseResearch={() => {
+            setTerminalOpen(false)
+            exitResearchMode()
+          }}
         />
       </>
     )
@@ -1568,7 +1601,7 @@ export default function Home() {
       )}
 
       <Sidebar
-        conversations={conversations}
+        conversations={conversations.filter((c) => !!c.research === researchMode)}
         activeId={activeId}
         onNew={newChat}
         onSelect={selectChat}

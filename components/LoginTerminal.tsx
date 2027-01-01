@@ -403,12 +403,14 @@ function GateScreen({
   startHint,
   onBack,
   onOpenResearch,
+  onCloseResearch,
 }: {
   onAuth: (user?: AccountHint) => void
   currentUser?: { username: string; email?: string | null }
   startHint?: "terminal" | "add" | "switch"
   onBack?: () => void
   onOpenResearch?: () => void
+  onCloseResearch?: () => void
 }) {
   const [lines, setLines] = React.useState<TermLine[]>([])
   const [value, setValue] = React.useState("")
@@ -583,7 +585,7 @@ function GateScreen({
     }
 
     // ── /OPEN ~RESEARCH — enter the research session (signed-in only) ──
-    if (plain === "open research") {
+    if (/^\/?open\s+~research$/i.test(raw.trim())) {
       push({ text: raw.trim(), kind: "cmd" })
       if (currentUser && onOpenResearch) {
         push({ text: "Opening research session...", kind: "ok" })
@@ -593,6 +595,17 @@ function GateScreen({
           text: "Sign in first — then type /open ~research inside JARVIS.",
           kind: "warn",
         })
+      }
+      return
+    }
+
+    if (/^\/?close\s+~research$/i.test(raw.trim())) {
+      push({ text: raw.trim(), kind: "cmd" })
+      if (currentUser && onCloseResearch) {
+        push({ text: "Closing research session...", kind: "ok" })
+        timerRef.current = setTimeout(onCloseResearch, 400)
+      } else {
+        push({ text: "Research mode is not active.", kind: "warn" })
       }
       return
     }
@@ -1501,6 +1514,7 @@ export default function LoginTerminal({
   onResetDone,
   onForgotPassword,
   onOpenResearch,
+  onCloseResearch,
 }: {
   mode: Mode
   /** Known account name for the lock prompt (session cookie or device hint). */
@@ -1518,6 +1532,8 @@ export default function LoginTerminal({
   onForgotPassword?: () => void
   /** Account terminal "/open ~research" → enter research session in the app. */
   onOpenResearch?: () => void
+  /** Account terminal "/close ~research" → exit research session in the app. */
+  onCloseResearch?: () => void
 }) {
   if (mode === "reset") {
     return (
@@ -1551,6 +1567,7 @@ export default function LoginTerminal({
       startHint={startHint}
       onBack={onBack}
       onOpenResearch={onOpenResearch}
+      onCloseResearch={onCloseResearch}
     />
   )
 }

@@ -23,6 +23,7 @@ export default function JarvisOrb({
   voiceLevel = 0,
   fill = false,
   zoom = 112,
+  research = false,
 }: {
   size?: number
   busy?: boolean
@@ -32,6 +33,8 @@ export default function JarvisOrb({
   listening?: boolean
   /** Live mic level 0..1 — brightens to light blue while the user speaks. */
   voiceLevel?: number
+  /** Research session: light-green palette instead of blue. */
+  research?: boolean
   fill?: boolean
   /** How much of the box the cube fills. >100 crops in for a close-up. */
   zoom?: number
@@ -54,13 +57,21 @@ export default function JarvisOrb({
       <div className={`h-full w-full origin-center will-change-transform ${pulse}`}>
         <SquishCube
           color={
-            listening
-              ? userSpeaking
-                ? "#7dd3fc"
-                : "#5f93c4"
-              : speaking || busy
-                ? "#38bdf8"
-                : "#0fa3ff"
+            research
+              ? listening
+                ? userSpeaking
+                  ? "#6ee7b7"
+                  : "#639c84"
+                : speaking || busy
+                  ? "#34d399"
+                  : "#2fbd7d"
+              : listening
+                ? userSpeaking
+                  ? "#7dd3fc"
+                  : "#5f93c4"
+                : speaking || busy
+                  ? "#38bdf8"
+                  : "#0fa3ff"
           }
           speed={listening ? (userSpeaking ? 10 : 7) : speaking ? 14 : busy ? 10 : 7}
           shine={listening ? (userSpeaking ? 5 : 3) : speaking || busy ? 8 : 9}

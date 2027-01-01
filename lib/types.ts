@@ -30,6 +30,8 @@ export type CommandIntentKind =
   | "library"
   | "clear"
   | "logout"
+  | "research-open"
+  | "research-close"
 
 /** A relevant excerpt retrieved from the user's knowledge base. */
 export interface DocExcerpt {

@@ -20,7 +20,11 @@ export default function CommandCard({ m, intent }: { m: { content: string }; int
               ? "🔊"
               : intent.kind === "voice-off"
                 ? "🔇"
-                : "⏹"
+                : intent.kind === "research-open"
+                  ? "🔬"
+                  : intent.kind === "research-close"
+                    ? "↩"
+                    : "⏹"
 
   return (
     <div className="flex gap-3 animate-fade-up">

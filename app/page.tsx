@@ -218,6 +218,53 @@ function abusiveOnlyReply(text: string, variant = 0): string | null {
   return ABUSIVE_REPLIES[Math.abs(variant) % ABUSIVE_REPLIES.length]
 }
 
+/** Research entry splash: the founder name holds the full page, then the
+ *  research chat appears. Exit fades faster than entry (per motion rules). */
+function ResearchSplash() {
+  const [leaving, setLeaving] = React.useState(false)
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setLeaving(true), 1700)
+    return () => window.clearTimeout(t)
+  }, [])
+  return (
+    <div
+      role="status"
+      aria-label="Opening research session"
+      className={`fixed inset-0 z-[90] flex items-center justify-center bg-void transition-opacity duration-300 ${
+        leaving ? "opacity-0" : "opacity-100"
+      }`}
+    >
+      <div className="flex flex-col items-center gap-5 px-6 text-center">
+        <div className="session-fx-line animate-[sessionLineIn_0.6s_ease_both]">
+          <JarvisOrb size={88} busy research />
+        </div>
+        <div
+          className="session-fx-line animate-[sessionLineIn_0.7s_ease_both] font-mono text-[11px] uppercase tracking-[0.45em] text-emerald-300/80"
+          style={{ animationDelay: "150ms" }}
+        >
+          Founder
+        </div>
+        <div
+          className="session-fx-line animate-[sessionLineIn_0.7s_ease_both] font-mono text-2xl font-bold tracking-[0.3em] text-ink-100 sm:text-4xl"
+          style={{ animationDelay: "350ms" }}
+        >
+          SHAIK&nbsp;ZEESHAN
+        </div>
+        <div
+          className="session-fx-line h-px w-56 animate-[sessionLineIn_0.6s_ease_both] bg-gradient-to-r from-transparent via-emerald-300/70 to-transparent"
+          style={{ animationDelay: "650ms" }}
+        />
+        <div
+          className="session-fx-line animate-[sessionLineIn_0.6s_ease_both] font-mono text-[11px] uppercase tracking-[0.4em] text-emerald-300"
+          style={{ animationDelay: "850ms" }}
+        >
+          Research session
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Full-screen session transition: reactor + staged lines + progress bar.
  *  Boot grows the bar (session opening); shutdown drains it (closing). */
 function SessionFxOverlay({
@@ -309,6 +356,12 @@ export default function Home() {
     username?: string
   } | null>(null)
   const sessionFxTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Research session (entered only via /open ~research): deeper answers,
+   *  always-research backend, light-green voice theme. */
+  const [researchMode, setResearchMode] = React.useState(false)
+  const researchModeRef = React.useRef(false)
+  const [researchSplash, setResearchSplash] = React.useState(false)
+  const researchSplashTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [memReady, setMemReady] = React.useState(false)
   // Presence layout by default: JARVIS's cube keeps the right side of the
   // screen during a typed conversation too, not only when you speak.
@@ -587,6 +640,8 @@ export default function Home() {
       setMicListening(false)
       setVoiceLevel(0)
       setChatOpen(true)
+      researchModeRef.current = false
+      setResearchMode(false)
       setAiNotice(false)
       setUploadError("")
       setMemReady(false)
@@ -812,6 +867,35 @@ export default function Home() {
     []
   )
 
+  /** Enter research mode via the founder-name splash (command-only entry). */
+  const enterResearchMode = () => {
+    if (researchModeRef.current) {
+      runLocal("Already in research mode. Type /close ~research to exit.")
+      return
+    }
+    if (researchSplashTimerRef.current)
+      clearTimeout(researchSplashTimerRef.current)
+    setResearchSplash(true)
+    researchSplashTimerRef.current = setTimeout(() => {
+      researchModeRef.current = true
+      setResearchMode(true)
+      setResearchSplash(false)
+      runLocal(
+        "Research session open. I'll answer with deeper, source-backed detail."
+      )
+    }, 2100)
+  }
+
+  const exitResearchMode = () => {
+    if (!researchModeRef.current) {
+      runLocal("Research mode is not active. Type /open ~research to enter.")
+      return
+    }
+    researchModeRef.current = false
+    setResearchMode(false)
+    runLocal("Research mode closed — back to normal chat.")
+  }
+
   // ── Local commands (the terminal builtins) ─────────────────
   const runCommand = React.useCallback(
     (intent: CommandIntent): boolean => {
@@ -885,6 +969,16 @@ export default function Home() {
           const say = intent.say ?? "Conversation cleared."
           patchActiveTo(fresh.id, say, intent)
           void speak(say)
+          return true
+        }
+
+        case "research-open": {
+          enterResearchMode()
+          return true
+        }
+
+        case "research-close": {
+          exitResearchMode()
           return true
         }
 
@@ -1070,7 +1164,8 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          research: "auto",
+          research: researchMode ? "always" : "auto",
+          ...(researchMode ? { maxTokens: 4096 } : {}),
           context,
           language: settings.language,
           messages: history.map((m) => ({ role: m.role, content: m.content })),
@@ -1430,6 +1525,10 @@ export default function Home() {
           onAuth={enterSignedInAccount}
           onBack={() => setTerminalOpen(false)}
           onSwitchAccount={signOut}
+          onOpenResearch={() => {
+            setTerminalOpen(false)
+            enterResearchMode()
+          }}
         />
       </>
     )
@@ -1438,6 +1537,7 @@ export default function Home() {
   return (
     <main className="relative isolate flex h-screen overflow-hidden">
       {sessionFx && <SessionFxOverlay fx={sessionFx} />}
+      {researchSplash && <ResearchSplash />}
       {/* Theme backdrop (animated for Aurora / Neon / Matrix) */}
       <div className="jarvis-backdrop pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
 
@@ -1504,7 +1604,7 @@ export default function Home() {
           </button>
 
           <div className="flex items-center gap-2">
-            <JarvisOrb size={34} busy={busy} speaking={speaking} listening={micListening} voiceLevel={voiceLevel} />
+            <JarvisOrb size={34} busy={busy} speaking={speaking} listening={micListening} voiceLevel={voiceLevel} research={researchMode} />
             <span className="font-semibold tracking-wide text-ink-100">
               JARVIS
             </span>
@@ -1572,6 +1672,7 @@ export default function Home() {
           speaking={speaking}
           listening={micListening}
           voiceLevel={voiceLevel}
+          research={researchMode}
           split={split}
           chatOpen={chatOpen}
           composer={
@@ -1589,6 +1690,7 @@ export default function Home() {
               }}
               onVoiceLevel={setVoiceLevel}
               voiceLevel={voiceLevel}
+              research={researchMode}
               lastAssistantText={
                 [...(active?.messages ?? [])]
                   .reverse()

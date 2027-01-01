@@ -114,6 +114,7 @@ export default function ChatView({
   split = false,
   composer,
   chatOpen = true,
+  research = false,
 }: {
   messages: Message[]
   busy: boolean
@@ -130,6 +131,8 @@ export default function ChatView({
   composer?: React.ReactNode
   /** Whether the chat slide/panel is open. Closing it leaves only the voice UI. */
   chatOpen?: boolean
+  /** Research session — voice interface turns light green. */
+  research?: boolean
 }) {
   const endRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -196,7 +199,7 @@ export default function ChatView({
   const content = empty ? (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-6">
       <div className="aspect-square w-[min(76vh,760px)] max-w-full overflow-hidden">
-        <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={118} />
+        <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={118} research={research} />
       </div>
     </div>
   ) : split ? (
@@ -234,7 +237,7 @@ export default function ChatView({
               !panelHidden ? "w-[min(72vh,760px)]" : "w-[min(78vh,840px)]"
             } max-w-full overflow-hidden`}
           >
-            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} />
+            <JarvisOrb fill busy={busy} speaking={speaking} listening={listening} voiceLevel={voiceLevel} zoom={122} research={research} />
           </div>
         </aside>
       </div>

@@ -28,6 +28,8 @@ const BAR_COMMANDS: Array<[string, string]> = [
   ["🎤 then ■", "Voice note: speak, then tap the square to send"],
   ["Type + Enter", "Send a message (Shift + Enter = new line)"],
   ["Sidebar", "Chats, About, Theme, Help, Settings and sign out"],
+  ["/open ~research", "Enter research session — deeper answers, green theme"],
+  ["/close ~research", "Exit research session back to normal chat"],
 ]
 
 function Section({

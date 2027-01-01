@@ -24,6 +24,8 @@ export type CommandKind =
   | "library"
   | "clear"
   | "logout"
+  | "research-open"
+  | "research-close"
 
 export interface CommandIntent {
   kind: CommandKind
@@ -39,6 +41,18 @@ interface Rule {
 }
 
 const RULES: Rule[] = [
+  {
+    // Research session is entered ONLY with the exact terminal command
+    // (/open ~research) — typed in chat or the account terminal.
+    kind: "research-open",
+    patterns: [/^(\/open\s+~?research|open\s+~?research)$/i],
+  },
+  {
+    kind: "research-close",
+    patterns: [
+      /^(\/close\s+~?research|close research|exit research|leave research)$/i,
+    ],
+  },
   {
     kind: "stop",
     patterns: [
@@ -152,6 +166,12 @@ export function detectCommand(text: string): CommandIntent | null {
         }
         case "library": {
           return { kind: "library", say: "", card: true } // say filled in by the app (needs the library)
+        }
+        case "research-open": {
+          return { kind: "research-open", say: "", card: true } // say filled in by the app
+        }
+        case "research-close": {
+          return { kind: "research-close", say: "", card: true } // say filled in by the app
         }
         case "logout": {
           return { kind: "logout", say: "Signing out. Locking the session, sir.", card: true }

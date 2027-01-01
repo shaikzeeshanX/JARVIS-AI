@@ -57,6 +57,7 @@ export default function MessageInput({
   onListeningChange,
   onVoiceLevel,
   voiceLevel,
+  research = false,
   lastAssistantText = "",
   voiceOn,
   uploading,
@@ -87,6 +88,8 @@ export default function MessageInput({
   onVoiceLevel?: (level: number) => void
   /** Live mic level 0..1 from the shell — drives the in-bar waveform. */
   voiceLevel?: number
+  /** Research session — bar accents turn light green. */
+  research?: boolean
   /** Latest JARVIS reply text — used to spot mic echo during barge-in. */
   lastAssistantText?: string
   /** Selected assistant language code, forwarded to voice transcription. */
@@ -691,7 +694,9 @@ export default function MessageInput({
             ? "Waiting for microphone permission…"
             : uploading
               ? "JARVIS is reading your files…"
-              : "Ask JARVIS..."
+              : research
+                ? "Research: ask JARVIS anything…"
+                : "Ask JARVIS..."
 
   // Voice mode: while listening with no typed draft, the bar shows a live
   // waveform instead of the textarea — bars stay tiny/dim in silence and
@@ -784,7 +789,9 @@ export default function MessageInput({
         <div
           className={`flex items-end gap-1.5 rounded-2xl border bg-panel/95 p-1.5 shadow-[0_2px_10px_rgba(0,0,0,0.18)] backdrop-blur transition ${
             micActive
-              ? "border-sky-300/60 shadow-[0_2px_12px_rgba(56,189,248,0.20)]"
+              ? research
+                ? "border-emerald-300/60 shadow-[0_2px_12px_rgba(16,185,129,0.22)]"
+                : "border-sky-300/60 shadow-[0_2px_12px_rgba(56,189,248,0.20)]"
               : "border-edge focus-within:border-arc/50"
           }`}
         >
@@ -817,7 +824,13 @@ export default function MessageInput({
                   <span
                     key={i}
                     className={`rounded-full transition-all duration-100 ${
-                      bold ? "bg-sky-200" : "bg-sky-300/70"
+                      bold
+                        ? research
+                          ? "bg-emerald-200"
+                          : "bg-sky-200"
+                        : research
+                          ? "bg-emerald-300/70"
+                          : "bg-sky-300/70"
                     }`}
                     style={{
                       height: 3 + Math.round(lvl * 20 * vary),
@@ -890,7 +903,9 @@ export default function MessageInput({
             }
             className={`mb-0.5 flex items-center gap-1.5 rounded-xl p-2.5 transition ${
               micActive
-                ? "bg-sky-400/25 text-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.45)] ring-1 ring-sky-300/50 animate-pulse-soft"
+                ? research
+                  ? "bg-emerald-400/25 text-emerald-200 shadow-[0_0_18px_rgba(52,211,129,0.40)] ring-1 ring-emerald-300/50 animate-pulse-soft"
+                  : "bg-sky-400/25 text-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.45)] ring-1 ring-sky-300/50 animate-pulse-soft"
                 : micBusy
                   ? "cursor-wait text-sky-300"
                   : "text-ink-400 hover:bg-edge/50 hover:text-sky-300"

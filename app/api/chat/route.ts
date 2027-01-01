@@ -202,6 +202,7 @@ export async function POST(req: NextRequest) {
 
   let messages: Array<{ role: string; content: string }> = []
   let research: "auto" | "always" | "never" = "auto"
+  let maxTokens: number | undefined
   let context: DocExcerpt[] = []
   let language = "en"
   try {
@@ -209,6 +210,9 @@ export async function POST(req: NextRequest) {
     messages = Array.isArray(body?.messages) ? body.messages : []
     if (body?.research === "always" || body?.research === "never") {
       research = body.research
+    }
+    if (typeof body?.maxTokens === "number" && Number.isFinite(body.maxTokens)) {
+      maxTokens = Math.min(8192, Math.max(512, Math.floor(body.maxTokens)))
     }
     if (typeof body?.language === "string" && LANGUAGES.some((l) => l.code === body.language)) {
       language = body.language
@@ -253,6 +257,9 @@ export async function POST(req: NextRequest) {
     `\n\nLANGUAGE: Reply in ${lang.english} (${lang.name}) using its natural script. Keep this language unless the user explicitly asks you to switch.` +
     (wantsResearch && !askedForLinks
       ? "\n\nDo not use bracketed citation numbers [1] or any links in this reply; answer plainly without them."
+      : "") +
+    (maxTokens
+      ? "\n\nRESEARCH MODE: give a thorough, well-structured answer. Summaries, lists and sections are welcome where they help. Be detailed, but do not pad."
       : "")
   const header = sourcesHeader(sources, usedDocs)
 
@@ -262,10 +269,10 @@ export async function POST(req: NextRequest) {
   // ── Local engine: Ollama (default) ─────────────────────────
   if (engine !== "openai") {
     try {
-      const stream = await streamOllamaChat([
-        { role: "system", content: systemPrompt },
-        ...toAiMessages(messages),
-      ])
+      const stream = await streamOllamaChat(
+        [{ role: "system", content: systemPrompt }, ...toAiMessages(messages)],
+        maxTokens
+      )
 
       return new Response(withHeader(header, stream), {
         headers: {
@@ -322,6 +329,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model,
         stream: true,
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
         messages: [{ role: "system", content: systemPrompt }, ...messages],
       }),
     })

@@ -168,7 +168,8 @@ function ndjsonToText(
  * or the model is missing.
  */
 export async function streamOllamaChat(
-  messages: AiMessage[]
+  messages: AiMessage[],
+  maxTokens?: number
 ): Promise<ReadableStream<Uint8Array>> {
   const baseUrl = ollamaBaseUrl()
   const wanted = ollamaModel()
@@ -188,7 +189,12 @@ export async function streamOllamaChat(
     res = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages, stream: true }),
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+        ...(maxTokens ? { options: { num_predict: maxTokens } } : {}),
+      }),
       signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
     })
   } catch (err) {

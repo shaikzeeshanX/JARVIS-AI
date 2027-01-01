@@ -320,6 +320,7 @@ const ACCOUNT_HELP_LINES: TermLine[] = [
   { text: "  /select ~1/     · pick an account by its number", kind: "white" },
   { text: "  /password <password>/ · verify the selected account's password", kind: "white" },
   { text: "  /back/          · return to JARVIS without switching", kind: "white" },
+  { text: "  /open ~research/ · enter research session (deeper answers)", kind: "white" },
   {
     text: "  create acc <username> password <password> gmail <gmail>",
     kind: "white",
@@ -401,11 +402,13 @@ function GateScreen({
   currentUser,
   startHint,
   onBack,
+  onOpenResearch,
 }: {
   onAuth: (user?: AccountHint) => void
   currentUser?: { username: string; email?: string | null }
   startHint?: "terminal" | "add" | "switch"
   onBack?: () => void
+  onOpenResearch?: () => void
 }) {
   const [lines, setLines] = React.useState<TermLine[]>([])
   const [value, setValue] = React.useState("")
@@ -576,6 +579,21 @@ function GateScreen({
         }
       )
       setBusy(false)
+      return
+    }
+
+    // ── /OPEN ~RESEARCH — enter the research session (signed-in only) ──
+    if (plain === "open research") {
+      push({ text: raw.trim(), kind: "cmd" })
+      if (currentUser && onOpenResearch) {
+        push({ text: "Opening research session...", kind: "ok" })
+        timerRef.current = setTimeout(onOpenResearch, 400)
+      } else {
+        push({
+          text: "Sign in first — then type /open ~research inside JARVIS.",
+          kind: "warn",
+        })
+      }
       return
     }
 
@@ -1482,6 +1500,7 @@ export default function LoginTerminal({
   token,
   onResetDone,
   onForgotPassword,
+  onOpenResearch,
 }: {
   mode: Mode
   /** Known account name for the lock prompt (session cookie or device hint). */
@@ -1497,6 +1516,8 @@ export default function LoginTerminal({
   onResetDone?: () => void
   /** Lock screen "forgot password?" → gate without wiping local data. */
   onForgotPassword?: () => void
+  /** Account terminal "/open ~research" → enter research session in the app. */
+  onOpenResearch?: () => void
 }) {
   if (mode === "reset") {
     return (
@@ -1529,6 +1550,7 @@ export default function LoginTerminal({
       }
       startHint={startHint}
       onBack={onBack}
+      onOpenResearch={onOpenResearch}
     />
   )
 }
